@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, ArrowLeft, ShieldCheck, Building2 } from "lucide-react";
 import usePageTitle from "../hooks/usePageTitle";
 import { API_BASE } from "../config/api";
 
@@ -167,15 +167,80 @@ export default function NgoForm() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-10">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
-        <h1 className="text-2xl font-semibold text-slate-900 mb-1">
-          Register your NGO
-        </h1>
-        <p className="text-sm text-slate-500 mb-6">
-          Certified organizations get access to campaign tools after
-          verification.
-        </p>
+    <div className="min-h-screen w-full flex flex-col md:flex-row bg-slate-50">
+      {/* Left Panel - Image Section (50% on web view) */}
+      <div className="md:w-1/2 relative bg-slate-900 min-h-[300px] md:min-h-screen overflow-hidden flex flex-col justify-between p-8 md:p-12 text-white">
+        {/* Floating Back Button */}
+        <div className="relative z-10">
+          <button
+            onClick={() => navigate('/')}
+            className="w-10 h-10 bg-black/40 hover:bg-black/60 backdrop-blur-md rounded-full flex items-center justify-center transition-all cursor-pointer border border-white/10"
+            title="Return to Home"
+            aria-label="Return to Home"
+          >
+            <ArrowLeft className="w-5 h-5 text-white" />
+          </button>
+        </div>
+
+        {/* Background Image with Gradient Overlay */}
+        <div className="absolute inset-0 z-0">
+          <img
+            src="https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?q=80&w=1600&auto=format&fit=crop"
+            alt="NGO Disaster Relief Coordination"
+            className="w-full h-full object-cover opacity-60"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-slate-950/30" />
+        </div>
+
+        {/* Brand Overlay on Left Panel */}
+        <div className="relative z-10 mt-auto pt-12">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-semibold backdrop-blur-md mb-4">
+            <Building2 className="w-4 h-4 text-emerald-400" />
+            <span>Verified NGO Network</span>
+          </div>
+
+          <h2 className="text-2xl md:text-3xl lg:text-4xl font-bold tracking-tight text-white mb-3">
+            Scale Verified Humanitarian Impact
+          </h2>
+
+          <p className="text-slate-300 text-sm md:text-base leading-relaxed max-w-lg mb-6">
+            Register your certified NGO to access disaster campaign management, verifiable beneficiary logging, live resource deployment, and emergency volunteer mobilization.
+          </p>
+
+          <div className="flex items-center gap-6 border-t border-white/10 pt-4 text-xs text-slate-400">
+            <div>
+              <span className="block font-bold text-white text-base">FCRA &amp; 80G</span>
+              <span>Verified Status</span>
+            </div>
+            <div className="border-l border-white/10 pl-6">
+              <span className="block font-bold text-white text-base">Darpan ID</span>
+              <span>Govt. Validated</span>
+            </div>
+            <div className="border-l border-white/10 pl-6">
+              <span className="block font-bold text-white text-base">Instant</span>
+              <span>Volunteer Roster</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Right Panel - Form Section (50% on web view) */}
+      <div className="md:w-1/2 flex items-center justify-center bg-white p-6 sm:p-10 lg:p-14 overflow-y-auto">
+        <div className="w-full max-w-md py-6">
+          <div className="mb-6">
+            <div className="flex items-center gap-2 mb-2">
+              <div className="w-8 h-8 rounded-lg bg-[#0e632d] flex items-center justify-center text-white font-bold text-sm">
+                A
+              </div>
+              <span className="font-bold text-gray-900 tracking-tight text-lg">AidLink</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight">
+              Register Your NGO
+            </h1>
+            <p className="text-sm text-gray-500 mt-1">
+              Certified organizations receive access to campaign tools upon verification.
+            </p>
+          </div>
 
         {apiError && (
           <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-sm text-red-700 flex items-start gap-2 animate-shake">
@@ -383,21 +448,22 @@ export default function NgoForm() {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+            className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#0e632d] hover:bg-[#0a4d23] px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-sm mt-4"
           >
             {isLoading && (
               <span className="h-4 w-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
             )}
-            {isLoading ? "Submitting..." : "Submit for Verification"}
+            {isLoading ? "Submitting..." : "Submit NGO for Verification"}
           </button>
         </form>
 
         <p className="mt-6 text-center text-sm text-slate-500">
-          Already have an account?{" "}
-          <Link to="/login" className="text-emerald-700 font-medium hover:underline">
-            Log in
+          Already registered?{" "}
+          <Link to="/login" className="text-[#0e632d] font-semibold hover:underline">
+            Sign in to Portal
           </Link>
         </p>
+        </div>
       </div>
     </div>
   );

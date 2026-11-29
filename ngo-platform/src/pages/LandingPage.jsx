@@ -87,33 +87,21 @@ export default function LandingPage() {
           actionLabel: 'Volunteer / Donate'
         }));
 
-        const formattedWs = (wRes || []).map(w => {
-          const rawCap = parseInt(w.target_capacity, 10);
-          const capacity = Number.isFinite(rawCap) && rawCap > 0 ? rawCap : 50;
-          const registered = Math.max(0, parseInt(w.registered_count, 10) || 0);
-          const progressPct = capacity > 0 ? Math.min(100, Math.max(0, Math.round((registered / capacity) * 100))) : 0;
-          const seatsRemaining = Math.max(0, capacity - registered);
-
-          return {
-            id: `ws-${w.id}`,
-            rawId: w.id,
-            type: 'workshop',
-            title: w.title,
-            disaster: 'Open Workshop',
-            region: w.location ? `${w.location}, ${w.city || ''}`.replace(/,\s*$/, '') : (w.city || 'Patiala'),
-            date: w.date,
-            time: w.time,
-            objective: w.description || 'Community skill development and disaster response training.',
-            org_name: w.org_name || 'Verified NGO',
-            capacity,
-            registeredCount: registered,
-            seatsRemaining,
-            target: `${registered} / ${capacity} seats (${progressPct}% filled)`,
-            progress: progressPct,
-            isUrgent: false,
-            actionLabel: seatsRemaining === 0 ? 'Fully Booked' : 'Register for Workshop'
-          };
-        });
+        // Limit workshops to at most 6 (exactly two complete rows of 3 in a 3-column grid)
+        const formattedWs = (wRes || []).slice(0, 6).map(w => ({
+          id: `ws-${w.id}`,
+          rawId: w.id,
+          type: 'workshop',
+          title: w.title,
+          disaster: 'Open Workshop',
+          region: w.location ? `${w.location}, ${w.city || ''}`.replace(/,\s*$/, '') : (w.city || 'Patiala'),
+          date: w.date,
+          time: w.time,
+          objective: w.description || 'Community skill development and disaster response training.',
+          org_name: w.org_name || 'Verified NGO',
+          isUrgent: false,
+          actionLabel: 'Register for Workshop'
+        }));
 
         const combined = [...formattedCamps, ...formattedWs];
         setInitiatives(combined);
@@ -403,28 +391,27 @@ export default function LandingPage() {
                     </div>
                     
                     <div className="mt-auto pt-3.5 border-t border-gray-100">
-                      <div className="flex justify-between items-center text-xs text-gray-600 mb-1.5 font-medium">
-                        <span className="text-gray-500">{isWorkshop ? 'Capacity' : 'Target'}</span>
-                        <span className="font-semibold text-gray-800">{item.target}</span>
-                      </div>
-                      <div className="w-full bg-gray-100 h-1.5 mb-3.5 rounded-full overflow-hidden">
-                        <div 
-                          className="h-full rounded-full bg-[#0e632d] transition-all duration-300" 
-                          style={{ width: `${item.progress}%` }}
-                        ></div>
-                      </div>
+                      {!isWorkshop && (
+                        <>
+                          <div className="flex justify-between items-center text-xs text-gray-600 mb-1.5 font-medium">
+                            <span className="text-gray-500">Target</span>
+                            <span className="font-semibold text-gray-800">{item.target}</span>
+                          </div>
+                          <div className="w-full bg-gray-100 h-1.5 mb-3.5 rounded-full overflow-hidden">
+                            <div 
+                              className="h-full rounded-full bg-[#0e632d] transition-all duration-300" 
+                              style={{ width: `${item.progress}%` }}
+                            ></div>
+                          </div>
+                        </>
+                      )}
                       
                       <button 
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedItem(item);
                         }}
-                        disabled={isWorkshop && item.seatsRemaining === 0}
-                        className={`w-full h-10 py-2.5 px-4 text-xs font-semibold rounded-md transition-colors flex items-center justify-center cursor-pointer shadow-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0e632d] ${
-                          isWorkshop && item.seatsRemaining === 0
-                            ? 'bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200'
-                            : 'text-white bg-[#0e632d] hover:bg-[#0a4d23]'
-                        }`}
+                        className="w-full h-10 py-2.5 px-4 text-xs font-semibold rounded-md transition-colors flex items-center justify-center cursor-pointer shadow-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0e632d] text-white bg-[#0e632d] hover:bg-[#0a4d23]"
                       >
                         {item.actionLabel}
                       </button>
@@ -492,7 +479,9 @@ export default function LandingPage() {
             <div className="bg-gray-50 p-3.5 rounded-md border border-gray-200 mb-4 text-xs space-y-1.5 text-gray-700">
               <p><span className="font-semibold text-gray-900">Location / Region:</span> {selectedItem.region}</p>
               {selectedItem.date && <p><span className="font-semibold text-gray-900">Date &amp; Time:</span> {selectedItem.date} {selectedItem.time ? `(${selectedItem.time})` : ''}</p>}
-              <p><span className="font-semibold text-gray-900">Capacity / Target:</span> {selectedItem.target}</p>
+              {selectedItem.type !== 'workshop' && (
+                <p><span className="font-semibold text-gray-900">Target:</span> {selectedItem.target}</p>
+              )}
             </div>
 
             <div className="mb-5">

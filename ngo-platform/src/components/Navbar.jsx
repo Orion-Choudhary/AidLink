@@ -111,17 +111,6 @@ export default function Navbar({ userContext }) {
               NGO Directory
             </Link>
 
-            <Link 
-              to="/volunteers" 
-              className={`text-sm font-semibold transition-colors ${
-                location.pathname === '/volunteers'
-                  ? (isHome ? 'text-white border-b-2 border-white pb-1' : 'text-[#0e632d] font-bold')
-                  : (isHome ? 'text-gray-100 hover:text-white' : 'text-gray-600 hover:text-[#0e632d]')
-              }`}
-            >
-              Volunteers
-            </Link>
-
             <a 
               href="#contact" 
               onClick={scrollToContact}
@@ -248,12 +237,6 @@ export default function Navbar({ userContext }) {
               className="px-3 py-2 rounded-md hover:bg-green-50 hover:text-[#0e632d] text-gray-800 transition-colors"
             >
               NGO Directory
-            </Link>
-            <Link 
-              to="/volunteers" 
-              className="px-3 py-2 rounded-md hover:bg-green-50 hover:text-[#0e632d] text-gray-800 transition-colors"
-            >
-              Volunteers
             </Link>
             <a 
               href="#contact" 

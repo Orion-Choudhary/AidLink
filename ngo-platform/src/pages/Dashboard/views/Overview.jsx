@@ -1,7 +1,65 @@
 import React from 'react';
+import { Flag, Users, UserCheck, FileWarning } from 'lucide-react';
 import Icon from '../../../components/Dashboard/Icons';
 import StatusBadge from '../../../components/Dashboard/StatusBadge';
 import { fmtDate, daysAgo } from '../../../data/mockData';
+
+function formatAuditTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return ts;
+  return d.toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+function getTimelineTone(action = '') {
+  const lower = action.toLowerCase();
+  if (lower.includes('expense') || lower.includes('audit') || lower.includes('fund')) {
+    return { border: 'var(--warn)', tint: 'var(--warn-tint)' };
+  }
+  if (lower.includes('distribution') || lower.includes('activity') || lower.includes('medical') || lower.includes('relief')) {
+    return { border: 'var(--info)', tint: 'var(--info-tint)' };
+  }
+  if (lower.includes('volunteer') || lower.includes('workshop') || lower.includes('review')) {
+    return { border: 'var(--indigo)', tint: 'var(--indigo-tint)' };
+  }
+  return { border: 'var(--accent)', tint: 'var(--accent-tint)' };
+}
+
+function MiniSparkline({ points, color, id }) {
+  const w = 72;
+  const h = 28;
+  const pad = 2;
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const span = max - min || 1;
+  const step = (w - pad * 2) / Math.max(points.length - 1, 1);
+  const coords = points.map((v, i) => ({
+    x: pad + i * step,
+    y: h - pad - ((v - min) / span) * (h - pad * 2),
+  }));
+  const linePath = coords.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const areaPath = `${linePath} L${coords[coords.length - 1].x.toFixed(1)},${h} L${coords[0].x.toFixed(1)},${h} Z`;
+
+  return (
+    <svg className="kpi-spark" viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.22" />
+          <stop offset="100%" stopColor={color} stopOpacity="0.0" />
+        </linearGradient>
+      </defs>
+      <path d={areaPath} fill={`url(#${id})`} />
+      <path d={linePath} fill="none" stroke={color} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={coords[coords.length - 1].x} cy={coords[coords.length - 1].y} r="2.2" fill={color} />
+    </svg>
+  );
+}
 
 export default function Overview({ campaigns, volunteers, expenses, notifications, onNav, onNavCampaign, onShowToast }) {
   const activeCampaigns = campaigns.filter(c => c.status === "active");
@@ -79,35 +137,95 @@ export default function Overview({ campaigns, volunteers, expenses, notification
       </div>
 
       <div className="grid grid-4" style={{ marginBottom: '18px' }}>
-        <div className="card card-pad">
-          <div className="stat-label">Active campaigns</div>
-          <div className="stat-num">{activeCampaigns.length}</div>
-          <div className="faint" style={{ fontSize: '11.8px', marginTop: '3px' }}>{draftCampaigns.length} in draft</div>
-        </div>
-
-        <div className="card card-pad">
-          <div className="stat-label">Households reached</div>
-          <div className="stat-num">{totalHouseholds.toLocaleString("en-IN")}</div>
-          <div className="faint" style={{ fontSize: '11.8px', marginTop: '3px' }}>across active campaigns</div>
-        </div>
-
-        <div className="card card-pad">
-          <div className="stat-label">Pending volunteer review</div>
-          <div className="stat-num" style={{ color: pendingVols.length > 0 ? "var(--warn)" : "var(--success)" }}>
-            {pendingVols.length}
+        <div className="card card-pad kpi-card row-clickable" onClick={() => onNav('campaigns')}>
+          <div className="kpi-top">
+            <div className="stat-label" style={{ marginBottom: 0 }}>Active campaigns</div>
+            <div className="kpi-icon-badge" style={{ background: 'var(--accent-tint)', color: 'var(--accent)' }}>
+              <Flag />
+            </div>
           </div>
-          <div className="faint" style={{ fontSize: '11.8px', marginTop: '3px' }}>
-            {pendingVols.length > 0 ? "needs a decision" : "all caught up"}
+          <div className="kpi-main">
+            <div className="kpi-num">{activeCampaigns.length}</div>
+            <MiniSparkline points={[1, 1, 2, 1, activeCampaigns.length || 1]} color="#0E632D" id="spark-campaigns" />
+          </div>
+          <div className="kpi-foot">
+            <span className="badge badge-neutral">{draftCampaigns.length} in draft</span>
           </div>
         </div>
 
-        <div className="card card-pad">
-          <div className="stat-label">Expenses missing evidence</div>
-          <div className="stat-num" style={{ color: missingEv.length > 0 ? "var(--warn)" : "var(--success)" }}>
-            {missingEv.length}
+        <div className="card card-pad kpi-card">
+          <div className="kpi-top">
+            <div className="stat-label" style={{ marginBottom: 0 }}>Households reached</div>
+            <div className="kpi-icon-badge" style={{ background: 'var(--info-tint)', color: 'var(--info)' }}>
+              <Users />
+            </div>
           </div>
-          <div className="faint" style={{ fontSize: '11.8px', marginTop: '3px' }}>
-            {missingEv.length > 0 ? "documentation gap" : "all documented"}
+          <div className="kpi-main">
+            <div className="kpi-num">{totalHouseholds.toLocaleString("en-IN")}</div>
+            <MiniSparkline points={[320, 680, 940, 1280, totalHouseholds || 1625]} color="#0284C7" id="spark-households" />
+          </div>
+          <div className="kpi-foot">
+            <span className="faint">across active campaigns</span>
+          </div>
+        </div>
+
+        <div className="card card-pad kpi-card row-clickable" onClick={() => onNav('volunteers')}>
+          <div className="kpi-top">
+            <div className="stat-label" style={{ marginBottom: 0 }}>Pending volunteer review</div>
+            <div
+              className="kpi-icon-badge"
+              style={{
+                background: pendingVols.length > 0 ? 'var(--warn-tint)' : 'var(--indigo-tint)',
+                color: pendingVols.length > 0 ? 'var(--warn)' : 'var(--indigo)',
+              }}
+            >
+              <UserCheck />
+            </div>
+          </div>
+          <div className="kpi-main">
+            <div
+              className="kpi-num"
+              style={{ color: pendingVols.length > 0 ? 'var(--warn)' : 'var(--ink)' }}
+            >
+              {pendingVols.length}
+            </div>
+            <span className={`badge ${pendingVols.length > 0 ? 'badge-warn' : 'badge-neutral'}`}>
+              <span className="badge-dot" />
+              {pendingVols.length > 0 ? 'Action needed' : 'Caught up'}
+            </span>
+          </div>
+          <div className="kpi-foot">
+            <span className="faint">{pendingVols.length > 0 ? "needs a decision" : "no pending applications"}</span>
+          </div>
+        </div>
+
+        <div className="card card-pad kpi-card row-clickable" onClick={() => onNav('evidence')}>
+          <div className="kpi-top">
+            <div className="stat-label" style={{ marginBottom: 0 }}>Expenses missing evidence</div>
+            <div
+              className="kpi-icon-badge"
+              style={{
+                background: missingEv.length > 0 ? 'var(--danger-tint)' : 'var(--teal-tint)',
+                color: missingEv.length > 0 ? 'var(--danger)' : 'var(--teal)',
+              }}
+            >
+              <FileWarning />
+            </div>
+          </div>
+          <div className="kpi-main">
+            <div
+              className="kpi-num"
+              style={{ color: missingEv.length > 0 ? 'var(--danger)' : 'var(--ink)' }}
+            >
+              {missingEv.length}
+            </div>
+            <span className={`badge ${missingEv.length > 0 ? 'badge-danger' : 'badge-info'}`}>
+              <span className="badge-dot" />
+              {missingEv.length > 0 ? 'Audit gap' : 'Verified'}
+            </span>
+          </div>
+          <div className="kpi-foot">
+            <span className="faint">{missingEv.length > 0 ? "documentation gap" : "all expenses documented"}</span>
           </div>
         </div>
       </div>
@@ -213,14 +331,20 @@ export default function Overview({ campaigns, volunteers, expenses, notification
             <span className="link-all" onClick={() => onNav('transparency')}>Full audit trail</span>
           </div>
           <div className="timeline">
-            {recentActivity.map((a, idx) => (
-              <div key={idx} className="tl-item">
-                <div className="tl-dot"></div>
-                <div className="tl-when">{a.ts}</div>
-                <div className="tl-title">{a.action}</div>
-                <div className="tl-body">{a.detail} <span className="faint">— {a.campaignName}</span></div>
-              </div>
-            ))}
+            {recentActivity.map((a, idx) => {
+              const tone = getTimelineTone(a.action);
+              return (
+                <div key={idx} className="tl-item">
+                  <div
+                    className="tl-dot"
+                    style={{ borderColor: tone.border, background: tone.tint }}
+                  ></div>
+                  <div className="tl-when">{formatAuditTime(a.ts)}</div>
+                  <div className="tl-title">{a.action}</div>
+                  <div className="tl-body">{a.detail} <span className="faint">— {a.campaignName}</span></div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

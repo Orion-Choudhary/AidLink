@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import Icon from '../../../components/Dashboard/Icons';
 import StatusBadge from '../../../components/Dashboard/StatusBadge';
+import { VolunteerProfileModal } from '../../../components/Dashboard/Modals';
 import { fmtINR, fmtDate, initials } from '../../../data/mockData';
 import { API_BASE } from '../../../config/api';
 
@@ -48,6 +49,7 @@ export default function CampaignDetail({
   }
 
   const currentTab = activeTab || "chain";
+  const [selectedVolunteer, setSelectedVolunteer] = useState(null);
 
   const totalDonations = (campaign.donations || []).reduce((s, d) => s + (Number(d.amount) || 0), 0);
   const totalExpenses = (campaign.expenses || []).reduce((s, e) => s + (Number(e.amount) || 0), 0);
@@ -239,9 +241,23 @@ export default function CampaignDetail({
                 const docPath = v.document_path || v.documentPath;
                 return (
                   <div key={v.id} className="attn-item">
-                    <div className="avatar-sm">{initials(v.name || 'V')}</div>
+                    <div 
+                      className="avatar-sm" 
+                      style={{ background: '#eaf6ee', color: '#0e632d', fontWeight: 700, cursor: 'pointer' }}
+                      onClick={() => setSelectedVolunteer({ ...v, campaignId: campaign.id, campaignName: campaign.name })}
+                      title="Click to view profile dossier"
+                    >
+                      {initials(v.name || 'V')}
+                    </div>
                     <div className="attn-body">
-                      <div className="attn-title">{v.name} <span className="faint" style={{ fontWeight: 400 }}>— {v.role || 'Volunteer'}</span></div>
+                      <div 
+                        className="attn-title" 
+                        style={{ cursor: 'pointer', color: '#0e632d' }}
+                        onClick={() => setSelectedVolunteer({ ...v, campaignId: campaign.id, campaignName: campaign.name })}
+                        title="Click to view profile dossier"
+                      >
+                        {v.name} <span className="faint" style={{ fontWeight: 400, color: 'var(--ink)' }}>— {v.role || 'Volunteer'}</span>
+                      </div>
                       <div className="attn-sub">
                         Applied {fmtDate(v.appliedOn || v.applied_on)} · Skills: {Array.isArray(v.skills) ? v.skills.join(", ") : (v.skills || 'General')}
                       </div>
@@ -260,6 +276,12 @@ export default function CampaignDetail({
                       )}
                     </div>
                     <div className="attn-action" style={{ display: 'flex', gap: '6px' }}>
+                      <button 
+                        className="btn btn-secondary btn-sm" 
+                        onClick={() => setSelectedVolunteer({ ...v, campaignId: campaign.id, campaignName: campaign.name })}
+                      >
+                        View Dossier
+                      </button>
                       <button className="btn btn-secondary btn-sm" onClick={() => onDecideVolunteer(campaign.id, v.id, 'rejected')}>
                         Decline
                       </button>
@@ -275,18 +297,24 @@ export default function CampaignDetail({
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Volunteer</th><th>Role</th><th>Skills</th><th>Supporting Document</th><th>Hours logged</th><th>Status</th></tr>
+                <tr><th>Volunteer</th><th>Role</th><th>Skills</th><th>Supporting Document</th><th>Hours logged</th><th>Status</th><th>Action</th></tr>
               </thead>
               <tbody>
                 {campaign.volunteers.filter(v => (v.status || '').toLowerCase() !== "pending" && v.status !== "APPLIED").map(v => {
                   const docPath = v.document_path || v.documentPath;
                   return (
                     <tr key={v.id}>
-                      <td style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
-                        <div className="avatar-sm">{initials(v.name || 'V')}</div>
+                      <td 
+                        style={{ display: 'flex', alignItems: 'center', gap: '9px', cursor: 'pointer' }}
+                        onClick={() => setSelectedVolunteer({ ...v, campaignId: campaign.id, campaignName: campaign.name })}
+                        title="Click to view volunteer dossier"
+                      >
+                        <div className="avatar-sm" style={{ background: '#eaf6ee', color: '#0e632d', fontWeight: 700 }}>
+                          {initials(v.name || 'V')}
+                        </div>
                         <div>
-                          <div className="cell-main">{v.name}</div>
-                          <div className="cell-sub">Applied {fmtDate(v.appliedOn || v.applied_on)}</div>
+                          <div className="cell-main" style={{ color: '#0e632d', fontWeight: 600 }}>{v.name}</div>
+                          <div className="cell-sub">Applied {fmtDate(v.appliedOn || v.applied_on)} · View profile →</div>
                         </div>
                       </td>
                       <td>{v.role || 'Volunteer'}</td>
@@ -308,6 +336,14 @@ export default function CampaignDetail({
                       </td>
                       <td className="mono">{v.hoursLogged || v.hours_logged || 0}</td>
                       <td><StatusBadge status={v.status} /></td>
+                      <td>
+                        <button 
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setSelectedVolunteer({ ...v, campaignId: campaign.id, campaignName: campaign.name })}
+                        >
+                          Profile
+                        </button>
+                      </td>
                     </tr>
                   );
                 })}
@@ -610,6 +646,17 @@ export default function CampaignDetail({
             Every significant action on this campaign — publishing, approvals, declared expenses, evidence uploads and report generation — is recorded here with a timestamp and responsible team member.
           </div>
         </div>
+      )}
+
+      {selectedVolunteer && (
+        <VolunteerProfileModal 
+          volunteer={selectedVolunteer}
+          onClose={() => setSelectedVolunteer(null)}
+          onDecideVolunteer={(campId, vid, status) => {
+            onDecideVolunteer(campId, vid, status);
+            setSelectedVolunteer(prev => prev ? { ...prev, status } : null);
+          }}
+        />
       )}
     </div>
   );

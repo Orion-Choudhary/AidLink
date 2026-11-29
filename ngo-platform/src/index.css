@@ -58,7 +58,11 @@
 }
 
 .bg-green-50, .bg-emerald-50 {
-  background-color: #f0f8f2 !important;
+  background-color: #eaf6ee !important;
+}
+
+.border-green-200, .border-emerald-200 {
+  border-color: #b8e2c5 !important;
 }
 
 .bg-green-100, .bg-emerald-100 {
@@ -66,7 +70,7 @@
 }
 
 .text-green-800, .text-emerald-800 {
-  color: #073a1a !important;
+  color: #0e632d !important;
 }
 
 body, #root {

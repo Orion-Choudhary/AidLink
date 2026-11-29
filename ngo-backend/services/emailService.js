@@ -1,15 +1,76 @@
-const { Resend } = require('resend');
+const nodemailer = require('nodemailer');
 
-const getResendClient = () => {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
-    console.warn('⚠️ [Resend] RESEND_API_KEY is not set in environment. Email sending disabled.');
+let cachedTransporter = null;
+
+/**
+ * Initialize and return a pooled Nodemailer transporter.
+ * Supports:
+ *  1. Production / Custom / Gmail SMTP (host, port, secure, user, pass)
+ *  2. Automated Ethereal Email test account fallback if SMTP_USER is not configured.
+ */
+const getTransporter = async () => {
+  if (cachedTransporter) return cachedTransporter;
+
+  const host = process.env.SMTP_HOST || 'smtp.gmail.com';
+  const port = Number(process.env.SMTP_PORT) || 465;
+  const secure = process.env.SMTP_SECURE === 'true' || port === 465;
+  const user = process.env.SMTP_USER?.trim();
+  const pass = process.env.SMTP_PASS?.trim();
+
+  if (user && pass) {
+    cachedTransporter = nodemailer.createTransport({
+      host,
+      port,
+      secure,
+      pool: process.env.SMTP_POOL !== 'false',
+      maxConnections: Number(process.env.SMTP_MAX_CONNECTIONS) || 5,
+      maxMessages: 100,
+      rateDelta: 1000,
+      rateLimit: Number(process.env.SMTP_RATE_LIMIT) || 5,
+      auth: { user, pass }
+    });
+
+    console.log(`📡 [Nodemailer] Transporter created using SMTP (${host}:${port}, user: ${user})`);
+    
+    // Non-blocking connection verification
+    cachedTransporter.verify((err) => {
+      if (err) {
+        console.warn(`⚠️ [Nodemailer] SMTP verification failed for ${user}:`, err.message);
+      } else {
+        console.log(`✅ [Nodemailer] SMTP server connected and ready to send.`);
+      }
+    });
+
+    return cachedTransporter;
+  }
+
+  // Graceful Local Fallback: Ethereal test account for offline / zero-config testing
+  console.warn('⚠️ [Nodemailer] SMTP_USER or SMTP_PASS not set in environment.');
+  console.log('🧪 [Nodemailer] Generating ephemeral Ethereal test account for simulation...');
+  try {
+    const testAccount = await nodemailer.createTestAccount();
+    cachedTransporter = nodemailer.createTransport({
+      host: testAccount.smtp.host,
+      port: testAccount.smtp.port,
+      secure: testAccount.smtp.secure,
+      auth: {
+        user: testAccount.user,
+        pass: testAccount.pass
+      }
+    });
+    cachedTransporter.isEthereal = true;
+    console.log(`🧪 [Nodemailer] Ethereal test account ready: ${testAccount.user}`);
+    return cachedTransporter;
+  } catch (err) {
+    console.error('❌ [Nodemailer] Failed to create Ethereal test account:', err.message);
     return null;
   }
-  return new Resend(apiKey);
 };
 
-const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'AidLink Emergency Alert <onboarding@resend.dev>';
+const getFromEmail = () => {
+  return process.env.SMTP_FROM || process.env.SMTP_USER || 'AidLink Emergency Alert <no-reply@aidlink.org>';
+};
+
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 
 /**
@@ -134,26 +195,55 @@ const generateUrgentAlertTemplate = ({ campaign, volunteerName, ngoName }) => {
 };
 
 /**
- * Dispatch urgent campaign notifications to volunteers via Resend.
+ * Generate plain text fallback for accessibility and spam reduction.
+ */
+const generatePlainTextAlert = ({ campaign, volunteerName, ngoName }) => {
+  const campaignTitle = campaign.name || 'Emergency Relief Operation';
+  const disaster = campaign.disaster || 'Critical Disaster';
+  const region = campaign.region || 'Impacted Area';
+  const households = campaign.target_households ? Number(campaign.target_households).toLocaleString() : 'N/A';
+  const orgName = ngoName || 'AidLink Partner NGO';
+  const campaignUrl = `${FRONTEND_URL}/campaigns`;
+
+  return `
+[URGENT: AIDLINK EMERGENCY DEPLOYMENT]
+
+Hello ${volunteerName || 'Volunteer'},
+
+An urgent emergency campaign has been published by ${orgName} on AidLink:
+Campaign: ${campaignTitle}
+Disaster: ${disaster}
+Region: ${region}
+Target Reach: ${households} Households
+
+Respond and view deployment details: ${campaignUrl}
+
+AidLink Disaster Response Network
+`;
+};
+
+/**
+ * Dispatch urgent campaign notifications to volunteers via Nodemailer.
  * @param {Object} params
  * @param {Object} params.campaign - The campaign data
  * @param {Array} params.volunteers - Array of { id, full_name, email }
  * @param {string} params.ngoName - Name of the NGO publishing the campaign
  */
 const sendUrgentCampaignAlert = async ({ campaign, volunteers, ngoName }) => {
-  const resend = getResendClient();
-  if (!resend) {
-    console.warn('⚠️ [Resend] Skipping dispatch: client not initialized.');
-    return { success: false, reason: 'missing_api_key' };
+  const transporter = await getTransporter();
+  if (!transporter) {
+    console.warn('⚠️ [Nodemailer] Skipping dispatch: transporter not initialized.');
+    return { success: false, reason: 'transporter_not_ready', total: volunteers?.length || 0, sent: 0 };
   }
 
   if (!volunteers || volunteers.length === 0) {
-    console.log('ℹ️ [Resend] No volunteers found to notify.');
-    return { success: true, count: 0, results: [] };
+    console.log('ℹ️ [Nodemailer] No volunteers found to notify.');
+    return { success: true, total: 0, sent: 0, results: [] };
   }
 
-  console.log(`🚀 [Resend] Initiating urgent alert broadcast for campaign "${campaign.name}" to ${volunteers.length} volunteer(s)...`);
+  console.log(`🚀 [Nodemailer] Initiating urgent alert broadcast for campaign "${campaign.name}" to ${volunteers.length} volunteer(s)...`);
 
+  const fromAddress = getFromEmail();
   const results = [];
 
   for (const volunteer of volunteers) {
@@ -166,29 +256,35 @@ const sendUrgentCampaignAlert = async ({ campaign, volunteers, ngoName }) => {
       ngoName
     });
 
+    const textContent = generatePlainTextAlert({
+      campaign,
+      volunteerName: volunteer.full_name,
+      ngoName
+    });
+
     try {
-      const response = await resend.emails.send({
-        from: FROM_EMAIL,
+      const info = await transporter.sendMail({
+        from: fromAddress,
         to: toEmail,
         subject: `🚨 [URGENT] AidLink Emergency Alert: ${campaign.name || 'Immediate Relief Needed'} (${campaign.region || 'Emergency'})`,
+        text: textContent,
         html: htmlContent
       });
 
-      if (response.error) {
-        console.error(`❌ [Resend] Failed to send to ${toEmail}:`, response.error);
-        results.push({ email: toEmail, status: 'error', error: response.error });
-      } else {
-        console.log(`✅ [Resend] Emergency alert sent successfully to ${toEmail}. Message ID: ${response.data?.id}`);
-        results.push({ email: toEmail, status: 'sent', id: response.data?.id });
+      console.log(`✅ [Nodemailer] Emergency alert sent to ${toEmail}. Message ID: ${info.messageId}`);
+      if (transporter.isEthereal) {
+        console.log(`🔗 [Nodemailer Test Preview]: ${nodemailer.getTestMessageUrl(info)}`);
       }
+
+      results.push({ email: toEmail, status: 'sent', messageId: info.messageId });
     } catch (err) {
-      console.error(`❌ [Resend] Exception sending to ${toEmail}:`, err.message);
+      console.error(`❌ [Nodemailer] Exception sending to ${toEmail}:`, err.message);
       results.push({ email: toEmail, status: 'failed', error: err.message });
     }
   }
 
   const successCount = results.filter(r => r.status === 'sent').length;
-  console.log(`📊 [Resend] Broadcast completed: ${successCount}/${volunteers.length} successfully delivered.`);
+  console.log(`📊 [Nodemailer] Broadcast completed: ${successCount}/${volunteers.length} successfully delivered.`);
 
   return {
     success: true,
@@ -199,6 +295,8 @@ const sendUrgentCampaignAlert = async ({ campaign, volunteers, ngoName }) => {
 };
 
 module.exports = {
+  getTransporter,
   sendUrgentCampaignAlert,
-  generateUrgentAlertTemplate
+  generateUrgentAlertTemplate,
+  generatePlainTextAlert
 };

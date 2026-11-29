@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { CheckCircle2, AlertCircle } from "lucide-react";
+import { CheckCircle2, AlertCircle, ArrowLeft, ShieldCheck, HeartHandshake } from "lucide-react";
 import usePageTitle from "../hooks/usePageTitle";
 import { API_BASE } from "../config/api";
 
@@ -136,14 +136,80 @@ export default function SupporterForm() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-10">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
-        <h1 className="text-2xl font-semibold text-slate-900 mb-1">
-          Join as a supporter
-        </h1>
-        <p className="text-sm text-slate-500 mb-6">
-          Volunteer, donate, or help however you can.
-        </p>
+    <div className="min-h-screen w-full flex flex-col md:flex-row bg-slate-50">
+      {/* Left Panel - Image Section (50% on web view) */}
+      <div className="md:w-1/2 relative bg-slate-900 min-h-[300px] md:min-h-screen overflow-hidden flex flex-col justify-between p-8 md:p-12 text-white">
+        {/* Floating Back Button */}
+        <div className="relative z-10">
+          <button
+            onClick={() => navigate('/')}
+            className="w-10 h-10 bg-black/40 hover:bg-black/60 backdrop-blur-md rounded-full flex items-center justify-center transition-all cursor-pointer border border-white/10"
+            title="Return to Home"
+            aria-label="Return to Home"
+          >
+            <ArrowLeft className="w-5 h-5 text-white" />
+          </button>
+        </div>
+
+        {/* Background Image with Gradient Overlay */}
+        <div className="absolute inset-0 z-0">
+          <img
+            src="https://images.unsplash.com/photo-1593113598332-cd288d649433?q=80&w=1600&auto=format&fit=crop"
+            alt="Volunteers Distributing Aid"
+            className="w-full h-full object-cover opacity-60"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/60 to-slate-950/30" />
+        </div>
+
+        {/* Brand Overlay on Left Panel */}
+        <div className="relative z-10 mt-auto pt-12">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-semibold backdrop-blur-md mb-4">
+            <HeartHandshake className="w-4 h-4 text-emerald-400" />
+            <span>Volunteer Responder Network</span>
+          </div>
+
+          <h2 className="text-2xl md:text-3xl lg:text-4xl font-bold tracking-tight text-white mb-3">
+            Deploy Where Help is Needed Most
+          </h2>
+
+          <p className="text-slate-300 text-sm md:text-base leading-relaxed max-w-lg mb-6">
+            Join thousands of verified responders. Log on-ground service hours, participate in certified disaster relief workshops, and earn verified community credentials.
+          </p>
+
+          <div className="flex items-center gap-6 border-t border-white/10 pt-4 text-xs text-slate-400">
+            <div>
+              <span className="block font-bold text-white text-base">Direct</span>
+              <span>NGO Deployment</span>
+            </div>
+            <div className="border-l border-white/10 pl-6">
+              <span className="block font-bold text-white text-base">Verified</span>
+              <span>Field Certificates</span>
+            </div>
+            <div className="border-l border-white/10 pl-6">
+              <span className="block font-bold text-white text-base">Zero</span>
+              <span>Commercial Ads</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Right Panel - Form Section (50% on web view) */}
+      <div className="md:w-1/2 flex items-center justify-center bg-white p-6 sm:p-10 lg:p-14 overflow-y-auto">
+        <div className="w-full max-w-md py-6">
+          <div className="mb-6">
+            <div className="flex items-center gap-2 mb-2">
+              <div className="w-8 h-8 rounded-lg bg-[#0e632d] flex items-center justify-center text-white font-bold text-sm">
+                A
+              </div>
+              <span className="font-bold text-gray-900 tracking-tight text-lg">AidLink</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight">
+              Join as a Volunteer Responder
+            </h1>
+            <p className="text-sm text-gray-500 mt-1">
+              Volunteer your time, donate goods, or assist disaster logistics.
+            </p>
+          </div>
 
         {apiError && (
           <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-3 py-2.5 text-sm text-red-700 flex items-start gap-2 animate-shake">
@@ -326,21 +392,22 @@ export default function SupporterForm() {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+            className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#0e632d] hover:bg-[#0a4d23] px-4 py-3 text-sm font-semibold text-white disabled:opacity-60 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-sm mt-4"
           >
             {isLoading && (
               <span className="h-4 w-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
             )}
-            {isLoading ? "Creating account..." : "Create account"}
+            {isLoading ? "Creating account..." : "Complete Volunteer Registration"}
           </button>
         </form>
 
         <p className="mt-6 text-center text-sm text-slate-500">
-          Already have an account?{" "}
-          <Link to="/login" className="text-emerald-700 font-medium hover:underline">
-            Log in
+          Already registered?{" "}
+          <Link to="/login" className="text-[#0e632d] font-semibold hover:underline">
+            Sign in to Portal
           </Link>
         </p>
+        </div>
       </div>
     </div>
   );

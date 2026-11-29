@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import Icon from './Icons';
-import { DISASTER_TYPES, fmtINR } from '../../data/mockData';
+import StatusBadge from './StatusBadge';
+import { DISASTER_TYPES, fmtINR, fmtDate, initials } from '../../data/mockData';
+import { API_BASE } from '../../config/api';
 
 export function ModalOverlay({ title, onClose, children, buttons }) {
   return (
@@ -1008,5 +1010,270 @@ export function UpdateResourceModal({ resource, onClose, onSubmit }) {
         <input className="field-input" type="number" value={deployed} onChange={(e) => setDeployed(e.target.value)} placeholder="0" />
       </div>
     </ModalOverlay>
+  );
+}
+
+export function VolunteerProfileModal({ volunteer, onClose, onDecideVolunteer }) {
+  if (!volunteer) return null;
+
+  const docPath = volunteer.document_path || volunteer.documentPath;
+  const skillsList = Array.isArray(volunteer.skills) 
+    ? volunteer.skills 
+    : (typeof volunteer.skills === 'string' ? volunteer.skills.split(',').map(s => s.trim()) : []);
+
+  const reviewsList = Array.isArray(volunteer.reviews) ? volunteer.reviews : [];
+  const status = (volunteer.status || 'pending').toLowerCase();
+  const isPending = status === 'pending' || status === 'applied';
+
+  return (
+    <div 
+      className="modal-overlay" 
+      onClick={(e) => {
+        if (e.target.className === 'modal-overlay') onClose();
+      }}
+    >
+      <div className="modal" style={{ maxWidth: '640px' }}>
+        <div className="modal-head" style={{ borderBottom: '1px solid var(--border)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Icon name="volunteers" />
+            <h3 style={{ fontSize: '16px', margin: 0, fontWeight: 700 }}>Volunteer Profile Dossier</h3>
+          </div>
+          <button className="icon-btn" onClick={onClose} title="Close">
+            <Icon name="x" />
+          </button>
+        </div>
+
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {/* Header Card */}
+          <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', background: '#f8faf9', padding: '16px', borderRadius: '10px', border: '1px solid var(--border)' }}>
+            <div style={{ 
+              width: '52px', 
+              height: '52px', 
+              borderRadius: '50%', 
+              background: '#0e632d', 
+              color: '#fff', 
+              display: 'flex', 
+              alignItems: 'center', 
+              justifyContent: 'center', 
+              fontWeight: 700, 
+              fontSize: '18px',
+              flexShrink: 0
+            }}>
+              {initials(volunteer.name || 'V')}
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <h4 style={{ fontSize: '18px', fontWeight: 700, margin: 0, color: 'var(--ink)' }}>{volunteer.name}</h4>
+                <span style={{ fontSize: '11px', background: '#eaf6ee', color: '#0e632d', padding: '2px 8px', borderRadius: '12px', fontWeight: 600, border: '1px solid #b8e2c5' }}>
+                  ✓ Verified Responder
+                </span>
+                <StatusBadge status={volunteer.status} />
+              </div>
+              <div style={{ fontSize: '13px', color: 'var(--ink-soft)', marginTop: '4px', fontWeight: 500 }}>
+                {volunteer.role || 'Volunteer Responder'}
+              </div>
+              {(volunteer.city || volunteer.state || volunteer.email) && (
+                <div style={{ fontSize: '12px', color: 'var(--ink-faint)', marginTop: '6px', display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+                  {(volunteer.city || volunteer.state) && (
+                    <span>📍 {[volunteer.city, volunteer.state].filter(Boolean).join(', ')}</span>
+                  )}
+                  {volunteer.email && (
+                    <span>✉️ {volunteer.email}</span>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Quick Metrics */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
+            <div style={{ background: '#fff', padding: '12px', borderRadius: '8px', border: '1px solid var(--border)', textAlign: 'center' }}>
+              <div style={{ fontSize: '11px', color: 'var(--ink-faint)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Field Hours</div>
+              <div style={{ fontSize: '20px', fontWeight: 700, color: '#0e632d', marginTop: '2px' }}>
+                {volunteer.hoursLogged || volunteer.hours_logged || 0} hrs
+              </div>
+            </div>
+            <div style={{ background: '#fff', padding: '12px', borderRadius: '8px', border: '1px solid var(--border)', textAlign: 'center' }}>
+              <div style={{ fontSize: '11px', color: 'var(--ink-faint)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Community Rating</div>
+              <div style={{ fontSize: '20px', fontWeight: 700, color: '#d97706', marginTop: '2px' }}>
+                ★ {volunteer.averageRating ? Number(volunteer.averageRating).toFixed(1) : '4.5'}
+              </div>
+            </div>
+            <div style={{ background: '#fff', padding: '12px', borderRadius: '8px', border: '1px solid var(--border)', textAlign: 'center' }}>
+              <div style={{ fontSize: '11px', color: 'var(--ink-faint)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Peer Reviews</div>
+              <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--ink)', marginTop: '2px' }}>
+                {reviewsList.length}
+              </div>
+            </div>
+          </div>
+
+          {/* Campaign Application Details */}
+          <div style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: '8px', padding: '12px 14px' }}>
+            <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--ink-soft)', marginBottom: '6px' }}>
+              Campaign Assignment
+            </div>
+            <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--ink)' }}>
+              {volunteer.campaignName || (volunteer.campaign && volunteer.campaign.name) || 'Current Emergency Campaign'}
+            </div>
+            <div style={{ fontSize: '12px', color: 'var(--ink-faint)', marginTop: '4px' }}>
+              Applied on: {fmtDate(volunteer.appliedOn || volunteer.applied_on)}
+            </div>
+          </div>
+
+          {/* Skills & Disaster Relief Competencies */}
+          {skillsList.length > 0 && (
+            <div>
+              <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--ink-soft)', marginBottom: '8px' }}>
+                Relief Competencies &amp; Verified Skills
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                {skillsList.map((skill, idx) => (
+                  <span 
+                    key={idx}
+                    style={{ 
+                      fontSize: '11.5px', 
+                      background: '#f1f5f9', 
+                      color: '#334155', 
+                      padding: '4px 10px', 
+                      borderRadius: '6px', 
+                      border: '1px solid #cbd5e1',
+                      fontWeight: 500
+                    }}
+                  >
+                    {skill}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Official Supporting Verification Document / CV */}
+          <div>
+            <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--ink-soft)', marginBottom: '8px' }}>
+              Supporting Document / Identity Verification
+            </div>
+            {docPath ? (
+              <a 
+                href={`${API_BASE}/${docPath}`}
+                target="_blank"
+                rel="noreferrer"
+                style={{ 
+                  display: 'inline-flex', 
+                  alignItems: 'center', 
+                  gap: '8px', 
+                  padding: '8px 14px', 
+                  background: '#eaf6ee', 
+                  color: '#0e632d', 
+                  border: '1px solid #b8e2c5', 
+                  borderRadius: '6px', 
+                  textDecoration: 'none', 
+                  fontWeight: 600, 
+                  fontSize: '12.5px' 
+                }}
+              >
+                <Icon name="reports" />
+                <span>View Uploaded Verification CV / ID Proof (PDF)</span>
+              </a>
+            ) : (
+              <div style={{ fontSize: '12px', color: 'var(--ink-faint)', fontStyle: 'italic' }}>
+                No standalone identification file attached to this submission.
+              </div>
+            )}
+          </div>
+
+          {/* Peer & Supervisor Accountability Reviews */}
+          <div>
+            <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--ink-soft)', marginBottom: '8px' }}>
+              Supervisor Evaluations &amp; Field Reviews ({reviewsList.length})
+            </div>
+            {reviewsList.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '200px', overflowY: 'auto' }}>
+                {reviewsList.map(r => (
+                  <div key={r.id} style={{ background: '#f8faf9', border: '1px solid var(--border)', borderRadius: '8px', padding: '10px 12px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink)' }}>
+                        {r.reviewerName} <span style={{ fontWeight: 400, color: 'var(--ink-faint)' }}>({r.reviewerRole})</span>
+                      </span>
+                      <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#d97706' }}>
+                        ★ {r.rating}
+                      </span>
+                    </div>
+                    {r.headline && (
+                      <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--ink)', marginTop: '4px' }}>
+                        {r.headline}
+                      </div>
+                    )}
+                    {r.comment && (
+                      <div style={{ fontSize: '11.5px', color: 'var(--ink-soft)', marginTop: '2px', lineHeight: 1.4 }}>
+                        {r.comment}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ fontSize: '12px', color: 'var(--ink-faint)', fontStyle: 'italic' }}>
+                No historical supervisor evaluations logged yet for this volunteer.
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Modal Footer with Actions */}
+        <div className="modal-foot" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <button className="btn btn-secondary" onClick={onClose}>Close</button>
+          </div>
+          {onDecideVolunteer && (
+            <div style={{ display: 'flex', gap: '8px' }}>
+              {isPending ? (
+                <>
+                  <button 
+                    className="btn btn-secondary" 
+                    style={{ color: '#b91c1c', borderColor: '#fca5a5' }}
+                    onClick={() => {
+                      onDecideVolunteer(volunteer.campaignId, volunteer.id, 'rejected');
+                      onClose();
+                    }}
+                  >
+                    Decline Application
+                  </button>
+                  <button 
+                    className="btn btn-primary"
+                    onClick={() => {
+                      onDecideVolunteer(volunteer.campaignId, volunteer.id, 'active');
+                      onClose();
+                    }}
+                  >
+                    Approve Volunteer
+                  </button>
+                </>
+              ) : status === 'active' ? (
+                <button 
+                  className="btn btn-secondary" 
+                  style={{ color: '#b91c1c' }}
+                  onClick={() => {
+                    onDecideVolunteer(volunteer.campaignId, volunteer.id, 'rejected');
+                    onClose();
+                  }}
+                >
+                  Revoke / Decline
+                </button>
+              ) : (
+                <button 
+                  className="btn btn-primary"
+                  onClick={() => {
+                    onDecideVolunteer(volunteer.campaignId, volunteer.id, 'active');
+                    onClose();
+                  }}
+                >
+                  Re-Approve Volunteer
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

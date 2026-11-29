@@ -14,7 +14,6 @@ export default function Topbar({
   onNavCampaign,
   onSearch 
 }) {
-  const [searchInput, setSearchInput] = useState('');
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const notifRef = useRef(null);
 
@@ -33,12 +32,6 @@ export default function Topbar({
       document.removeEventListener('mousedown', handleOutsideClick);
     };
   }, [isNotifOpen]);
-
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter') {
-      onSearch(searchInput);
-    }
-  };
 
   const handleNotificationClick = (notif) => {
     setIsNotifOpen(false);
@@ -72,17 +65,6 @@ export default function Topbar({
       >
         <Icon name="menu" />
       </button>
-
-      <div className="search-box">
-        <Icon name="search" />
-        <input 
-          type="text" 
-          placeholder="Search campaigns, volunteers, evidence…" 
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          onKeyDown={handleKeyDown}
-        />
-      </div>
 
       <div className="topbar-right">
         <button className="btn btn-secondary btn-sm" onClick={onOpenNewWorkshopModal}>
@@ -186,9 +168,6 @@ export default function Topbar({
           <div className="org-avatar">{initials(org.shortName)}</div>
           <div className="org-meta">
             <div className="n">{org.name}</div>
-            <div className="v">
-              <Icon name="check" /> Platform-verified
-            </div>
           </div>
         </div>
       </div>

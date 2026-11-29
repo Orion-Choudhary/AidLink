@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import Icon from '../../../components/Dashboard/Icons';
 import StatusBadge from '../../../components/Dashboard/StatusBadge';
+import { VolunteerProfileModal } from '../../../components/Dashboard/Modals';
 import { fmtDate, initials } from '../../../data/mockData';
 import { API_BASE } from '../../../config/api';
 
@@ -8,6 +9,7 @@ export default function VolunteersPage({ campaigns, onNavCampaign, onDecideVolun
   const [statusFilter, setStatusFilter] = useState('all');
   const [campaignFilter, setCampaignFilter] = useState('all');
   const [query, setQuery] = useState('');
+  const [selectedVolunteer, setSelectedVolunteer] = useState(null);
 
   const allVolunteers = campaigns.flatMap(c => 
     (c.volunteers || []).map(v => ({ 
@@ -143,10 +145,17 @@ export default function VolunteersPage({ campaigns, onNavCampaign, onDecideVolun
                 const isPending = (v.status || '').toLowerCase() === 'pending' || v.status === 'APPLIED';
                 return (
                   <tr key={v.id}>
-                    <td style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
-                      <div className="avatar-sm">{initials(v.name || 'V')}</div>
+                    <td 
+                      style={{ display: 'flex', alignItems: 'center', gap: '9px', cursor: 'pointer' }}
+                      onClick={() => setSelectedVolunteer(v)}
+                      title="Click to view volunteer dossier"
+                    >
+                      <div className="avatar-sm" style={{ background: '#eaf6ee', color: '#0e632d', fontWeight: 700 }}>
+                        {initials(v.name || 'V')}
+                      </div>
                       <div>
-                        <div className="cell-main">{v.name}</div>
+                        <div className="cell-main" style={{ color: '#0e632d', fontWeight: 600 }}>{v.name}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--ink-faint)' }}>View profile dossier →</div>
                       </div>
                     </td>
                     <td className="faint row-clickable" onClick={() => onNavCampaign(v.campaignId, 'volunteers')}>
@@ -179,8 +188,32 @@ export default function VolunteersPage({ campaigns, onNavCampaign, onDecideVolun
                     </td>
                     <td><StatusBadge status={v.status} /></td>
                     <td>
-                      {isPending ? (
-                        <div style={{ display: 'flex', gap: '6px' }}>
+                      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                        <button
+                          title="View Full Profile Dossier"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setSelectedVolunteer(v)}
+                        >
+                          Profile
+                        </button>
+                        {isPending ? (
+                          <>
+                            <button
+                              title="Decline Volunteer"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => onDecideVolunteer(v.campaignId, v.id, 'rejected')}
+                            >
+                              Decline
+                            </button>
+                            <button
+                              title="Approve Volunteer"
+                              className="btn btn-primary btn-sm"
+                              onClick={() => onDecideVolunteer(v.campaignId, v.id, 'active')}
+                            >
+                              Approve
+                            </button>
+                          </>
+                        ) : (v.status || '').toLowerCase() === 'active' ? (
                           <button
                             title="Decline Volunteer"
                             className="btn btn-secondary btn-sm"
@@ -188,6 +221,7 @@ export default function VolunteersPage({ campaigns, onNavCampaign, onDecideVolun
                           >
                             Decline
                           </button>
+                        ) : (
                           <button
                             title="Approve Volunteer"
                             className="btn btn-primary btn-sm"
@@ -195,28 +229,8 @@ export default function VolunteersPage({ campaigns, onNavCampaign, onDecideVolun
                           >
                             Approve
                           </button>
-                        </div>
-                      ) : (v.status || '').toLowerCase() === 'active' ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <button
-                            title="Decline Volunteer"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => onDecideVolunteer(v.campaignId, v.id, 'rejected')}
-                          >
-                            Decline
-                          </button>
-                        </div>
-                      ) : (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <button
-                            title="Approve Volunteer"
-                            className="btn btn-primary btn-sm"
-                            onClick={() => onDecideVolunteer(v.campaignId, v.id, 'active')}
-                          >
-                            Approve
-                          </button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -224,6 +238,17 @@ export default function VolunteersPage({ campaigns, onNavCampaign, onDecideVolun
             </tbody>
           </table>
         </div>
+      )}
+
+      {selectedVolunteer && (
+        <VolunteerProfileModal
+          volunteer={selectedVolunteer}
+          onClose={() => setSelectedVolunteer(null)}
+          onDecideVolunteer={(campId, vid, status) => {
+            onDecideVolunteer(campId, vid, status);
+            setSelectedVolunteer(prev => prev ? { ...prev, status } : null);
+          }}
+        />
       )}
     </div>
   );

@@ -26,7 +26,10 @@ import {
   Share2,
   Award,
   Upload,
-  FileText
+  FileText,
+  ExternalLink,
+  Info,
+  Menu
 } from "lucide-react";
 import SupporterSidebar from "../../components/Dashboard/SupporterSidebar";
 import "./NGODashboard.css";
@@ -58,6 +61,107 @@ const IndianRupee = ({ size = 24, className = "" }) => (
     <path d="M9 13c6.667 0 6.667-10 0-10" />
   </svg>
 );
+
+function getCampaignAccent(disaster = "") {
+  const d = disaster.toLowerCase();
+  if (d.includes("flood") || d.includes("cyclone") || d.includes("monsoon")) {
+    return { bar: "bg-sky-600", pill: "bg-sky-50 text-sky-700 border-sky-200", fill: "bg-sky-600" };
+  }
+  if (d.includes("landslide") || d.includes("earthquake") || d.includes("fire")) {
+    return { bar: "bg-amber-600", pill: "bg-amber-50 text-amber-800 border-amber-200", fill: "bg-amber-600" };
+  }
+  if (d.includes("dengue") || d.includes("epidemic") || d.includes("medical") || d.includes("health")) {
+    return { bar: "bg-indigo-600", pill: "bg-indigo-50 text-indigo-700 border-indigo-200", fill: "bg-indigo-600" };
+  }
+  return { bar: "bg-emerald-700", pill: "bg-emerald-50 text-emerald-700 border-emerald-200", fill: "bg-emerald-700" };
+}
+
+function DiscoverCampaignCard({ camp, serverBase, onApplyVolunteer, onDonate }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const accent = getCampaignAccent(camp.disaster);
+  const progress = Math.min(Math.max(Number(camp.progress) || 0, 0), 100);
+  const showImage = Boolean(camp.cover_image_path) && !imgFailed;
+
+  return (
+    <div className="bg-white border border-hairline rounded-xl overflow-hidden shadow-xs hover:shadow-md hover:border-slate-300 transition-all flex flex-col justify-between h-full">
+      <div>
+        {showImage ? (
+          <div className="w-full h-28 overflow-hidden bg-slate-100 border-b border-hairline/60">
+            <img
+              src={`${serverBase}/${camp.cover_image_path}`}
+              alt={camp.name}
+              onError={() => setImgFailed(true)}
+              className="w-full h-full object-cover"
+            />
+          </div>
+        ) : (
+          <div className={`h-1.5 w-full ${accent.bar}`} />
+        )}
+
+        <div className="p-4">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border truncate max-w-[75%] ${accent.pill}`}>
+              {camp.disaster || "Disaster Relief"}
+            </span>
+            {camp.is_urgent && (
+              <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200">
+                Urgent
+              </span>
+            )}
+          </div>
+
+          <h3 className="font-display text-[15px] font-semibold text-ink leading-snug line-clamp-2 min-h-[2.6rem]">
+            {camp.name}
+          </h3>
+
+          <div className="mt-1.5 space-y-0.5">
+            <p className="text-xs font-medium text-slate-600 truncate">
+              By {camp.org_name || "Verified NGO Partner"}
+            </p>
+            <p className="text-xs text-ink-soft flex items-center gap-1 truncate">
+              <MapPin size={12} className="shrink-0 text-slate-400" />
+              <span className="truncate">{camp.region}</span>
+            </p>
+          </div>
+
+          <p className="text-xs text-ink-soft line-clamp-2 leading-relaxed mt-2.5 min-h-[2.25rem]">
+            {camp.objective || "Providing urgent relief kits, medical supplies, and shelter assistance."}
+          </p>
+
+          <div className="mt-3.5 space-y-1.5">
+            <div className="flex justify-between text-[11px] font-medium text-ink-soft tabular-nums">
+              <span>Target: {(camp.target_households || 100).toLocaleString("en-IN")} households</span>
+              <span className="font-semibold text-ink">{progress}%</span>
+            </div>
+            <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+              <div
+                className={`${accent.fill} h-1.5 rounded-full transition-all`}
+                style={{ width: `${Math.max(progress, 4)}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="px-4 py-3 bg-slate-50/60 border-t border-hairline/70 flex items-center gap-2">
+        <button
+          onClick={() => onApplyVolunteer(camp)}
+          className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 text-xs font-semibold rounded-lg bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 hover:border-slate-300 transition-colors cursor-pointer"
+        >
+          <User size={14} />
+          Apply as Volunteer
+        </button>
+        <button
+          onClick={() => onDonate(camp)}
+          className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 text-xs font-semibold rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 transition-colors shadow-xs cursor-pointer"
+        >
+          <HeartHandshake size={14} />
+          Donate
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function SupporterDashboard() {
   usePageTitle('Supporter Portal');
@@ -427,15 +531,13 @@ export default function SupporterDashboard() {
       <div id="main">
         {/* Top Navbar / Header matching NGO Topbar */}
         <header id="topbar">
-          <div className="search-box">
-            <Search size={15} />
-            <input
-              type="text"
-              placeholder="Search campaigns, workshops, commitments..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
+          <button
+            id="menu-btn"
+            onClick={() => setIsSidebarOpen(true)}
+            aria-label="Open menu"
+          >
+            <Menu size={18} />
+          </button>
 
           <div className="topbar-right">
             <button
@@ -469,9 +571,6 @@ export default function SupporterDashboard() {
               </div>
               <div className="org-meta">
                 <div className="n">{supporter.name || "Supporter"}</div>
-                <div className="v">
-                  <Check size={12} /> Active Supporter
-                </div>
               </div>
             </div>
           </div>
@@ -513,9 +612,6 @@ export default function SupporterDashboard() {
                     {[supporter.city, supporter.state].filter(Boolean).join(", ")}
                   </span>
                 )}
-                <span className="inline-flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800 px-3 py-1.5 text-sm font-medium">
-                  {supporter.status || "Active"} Supporter
-                </span>
                 {supporter.resumePath && (
                   <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-100 text-emerald-900 px-3 py-1.5 text-xs font-semibold">
                     <FileText size={13} />
@@ -793,86 +889,23 @@ export default function SupporterDashboard() {
                   <p className="text-sm text-ink-soft mt-1">Active relief campaigns published by NGOs will appear here.</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                   {filteredCampaigns.map((camp) => (
-                    <div
+                    <DiscoverCampaignCard
                       key={camp.id}
-                      className="bg-white border border-hairline rounded-xl overflow-hidden shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between"
-                    >
-                      <div>
-                        {camp.cover_image_path ? (
-                          <img
-                            src={`${SERVER_BASE}/${camp.cover_image_path}`}
-                            alt={camp.name}
-                            className="w-full h-44 object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-32 bg-emerald-800/10 flex items-center justify-center text-emerald-800 font-semibold">
-                            {camp.disaster || "Disaster Relief"}
-                          </div>
-                        )}
-
-                        <div className="p-5">
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              {camp.disaster}
-                            </span>
-                            <span className="text-xs text-ink-soft flex items-center gap-1">
-                              <MapPin size={13} />
-                              {camp.region}
-                            </span>
-                          </div>
-
-                          <h3 className="font-display text-lg font-semibold text-ink mb-1">
-                            {camp.name}
-                          </h3>
-                          <p className="text-xs text-emerald-800 font-medium mb-2">
-                            By {camp.org_name || "Verified NGO Partner"}
-                          </p>
-                          <p className="text-sm text-ink-soft line-clamp-2 mb-4">
-                            {camp.objective || "Providing urgent relief kits, medical supplies, and shelter assistance."}
-                          </p>
-
-                          <div className="space-y-1.5">
-                            <div className="flex justify-between text-xs font-medium text-ink-soft">
-                              <span>Target: {camp.target_households || 100} households</span>
-                              <span>{camp.progress || 0}% Complete</span>
-                            </div>
-                            <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-                              <div
-                                className="bg-emerald-600 h-2 rounded-full"
-                                style={{ width: `${Math.min(camp.progress || 10, 100)}%` }}
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="p-5 pt-0 border-t border-hairline/60 flex items-center gap-3">
-                        <button
-                          onClick={() => {
-                            setSelectedCampaign(camp);
-                            setVolunteerDocFile(null);
-                            setActiveModal("volunteer");
-                          }}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-xs md:text-sm font-semibold rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 transition-colors"
-                        >
-                          <User size={15} />
-                          Apply as Volunteer
-                        </button>
-                        <button
-                          onClick={() => {
-                            setSelectedCampaign(camp);
-                            setSelectedNgo(null);
-                            setActiveModal("donate");
-                          }}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-xs md:text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors shadow-xs"
-                        >
-                          <HeartHandshake size={15} />
-                          Donate
-                        </button>
-                      </div>
-                    </div>
+                      camp={camp}
+                      serverBase={SERVER_BASE}
+                      onApplyVolunteer={(c) => {
+                        setSelectedCampaign(c);
+                        setVolunteerDocFile(null);
+                        setActiveModal("volunteer");
+                      }}
+                      onDonate={(c) => {
+                        setSelectedCampaign(c);
+                        setSelectedNgo(null);
+                        setActiveModal("donate");
+                      }}
+                    />
                   ))}
                 </div>
               )}
@@ -928,52 +961,49 @@ export default function SupporterDashboard() {
                   }).map((ws) => (
                     <div
                       key={ws.id}
-                      className="bg-white border border-hairline rounded-xl p-5 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between"
+                      className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between"
                     >
                       <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
-                            🎓 Open Workshop
+                        <div className="flex items-center justify-between gap-2 mb-2.5">
+                          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#eaf6ee] text-[#0e632d] border border-[#b8e2c5]">
+                            Workshop
                           </span>
-                          <span className="text-xs text-ink-soft flex items-center gap-1 font-medium">
-                            <MapPin size={13} className="text-purple-600" />
-                            {ws.city || "Patiala"}
-                          </span>
+                          {ws.city && (
+                            <span className="text-xs text-slate-500 flex items-center gap-1 font-medium">
+                              <MapPin size={13} className="text-[#0e632d]" />
+                              {ws.city}
+                            </span>
+                          )}
                         </div>
 
-                        <h3 className="font-display text-lg font-semibold text-ink mb-1">
+                        <h3 className="font-display text-base md:text-lg font-bold text-slate-900 mb-1 leading-snug">
                           {ws.title}
                         </h3>
-                        <p className="text-xs text-purple-800 font-semibold mb-2">
-                          Organized by {ws.org_name || "Verified NGO Partner"}
-                        </p>
-                        <p className="text-sm text-ink-soft line-clamp-3 mb-4">
-                          {ws.description || "Hands-on disaster preparedness, evacuation, and crisis response training."}
+                        <p className="text-xs text-[#0e632d] font-semibold mb-3">
+                          By {ws.org_name || "Verified NGO Partner"}
                         </p>
 
-                        <div className="p-3 bg-gray-50 rounded-lg border border-hairline/60 mb-4 text-xs space-y-1">
-                          <div className="flex items-center justify-between text-ink">
-                            <span className="text-ink-soft">📅 Date & Time:</span>
-                            <span className="font-semibold">{ws.date || "Upcoming"} ({ws.time || "Scheduled"})</span>
+                        <div className="space-y-1.5 mb-4 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                          <div className="flex items-center gap-2">
+                            <Calendar size={13} className="text-slate-400 shrink-0" />
+                            <span>{ws.date || "Upcoming"}{ws.time ? ` · ${ws.time}` : ""}</span>
                           </div>
-                          <div className="flex items-center justify-between text-ink">
-                            <span className="text-ink-soft">📍 Venue:</span>
-                            <span className="font-semibold truncate max-w-[200px]">{ws.location || "Venue details upon registration"}</span>
-                          </div>
-                          <div className="flex items-center justify-between text-ink">
-                            <span className="text-ink-soft">👥 Target Capacity:</span>
-                            <span className="font-semibold">{ws.target_capacity || 50} seats</span>
-                          </div>
+                          {ws.location && (
+                            <div className="flex items-center gap-2 truncate">
+                              <MapPin size={13} className="text-slate-400 shrink-0" />
+                              <span className="truncate">{ws.location}</span>
+                            </div>
+                          )}
                         </div>
                       </div>
 
-                      <div className="pt-2 border-t border-hairline/60 flex items-center gap-3">
+                      <div className="pt-3 border-t border-slate-100 flex items-center gap-2.5">
                         <button
                           onClick={() => {
                             setSelectedWorkshop(ws);
                             setActiveModal("workshop-info");
                           }}
-                          className="flex-1 py-2 text-xs md:text-sm font-semibold rounded-lg bg-purple-50 text-purple-800 border border-purple-200 hover:bg-purple-100 transition-colors text-center"
+                          className="flex-1 py-2 text-xs md:text-sm font-semibold rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition-colors text-center cursor-pointer"
                         >
                           View Details
                         </button>
@@ -982,10 +1012,11 @@ export default function SupporterDashboard() {
                             if (ws.form_url && ws.form_url.trim().startsWith("http")) {
                               window.open(ws.form_url.trim(), "_blank");
                             } else {
-                              alert("No form attached for now.");
+                              setSelectedWorkshop(ws);
+                              setActiveModal("workshop-info");
                             }
                           }}
-                          className="flex-1 py-2 text-xs md:text-sm font-semibold rounded-lg bg-purple-600 text-white hover:bg-purple-700 transition-colors text-center shadow-xs"
+                          className="flex-1 py-2 text-xs md:text-sm font-semibold rounded-lg bg-[#0e632d] hover:bg-[#0a4d23] text-white transition-colors text-center shadow-xs cursor-pointer"
                         >
                           Register
                         </button>
@@ -1754,71 +1785,80 @@ export default function SupporterDashboard() {
       {/* 4. WORKSHOP INFO MODAL */}
       {activeModal === "workshop-info" && selectedWorkshop && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 supporter-modal-overlay animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-hairline">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200">
             <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-purple-100 text-purple-800 uppercase tracking-wider">
-                🎓 Community Workshop
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#eaf6ee] text-[#0e632d] border border-[#b8e2c5]">
+                Training Workshop
               </span>
               <button
                 onClick={() => setActiveModal(null)}
-                className="p-1 text-ink-soft hover:text-ink rounded-lg"
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors"
               >
-                <X size={20} />
+                <X size={18} />
               </button>
             </div>
 
-            <h3 className="font-display text-xl font-bold text-ink mb-1">
+            <h3 className="font-display text-xl font-bold text-slate-900 mb-1">
               {selectedWorkshop.title}
             </h3>
-            <p className="text-xs text-purple-700 font-semibold mb-4">
+            <p className="text-xs text-[#0e632d] font-semibold mb-4">
               Organized by {selectedWorkshop.orgName || selectedWorkshop.org_name || "Verified NGO Partner"}
             </p>
 
             <div className="grid grid-cols-2 gap-3 mb-4">
-              <div className="p-3 bg-gray-50 rounded-xl border border-hairline/80">
-                <p className="text-[11px] text-ink-soft font-medium uppercase">Date & Time</p>
-                <p className="text-sm font-semibold text-ink mt-0.5">{selectedWorkshop.date || "Upcoming"}</p>
-                <p className="text-xs text-ink-soft">{selectedWorkshop.time || "Scheduled"}</p>
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <p className="text-[11px] text-slate-500 font-medium uppercase tracking-wider">Date & Time</p>
+                <p className="text-sm font-semibold text-slate-900 mt-0.5">{selectedWorkshop.date || "Upcoming"}</p>
+                <p className="text-xs text-slate-500">{selectedWorkshop.time || "Scheduled"}</p>
               </div>
-              <div className="p-3 bg-gray-50 rounded-xl border border-hairline/80">
-                <p className="text-[11px] text-ink-soft font-medium uppercase">Location</p>
-                <p className="text-sm font-semibold text-ink mt-0.5">{selectedWorkshop.city || "On-ground"}</p>
-                <p className="text-xs text-ink-soft truncate">{selectedWorkshop.location || "Venue details provided upon registration"}</p>
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <p className="text-[11px] text-slate-500 font-medium uppercase tracking-wider">Location</p>
+                <p className="text-sm font-semibold text-slate-900 mt-0.5">{selectedWorkshop.city || "On-ground"}</p>
+                <p className="text-xs text-slate-500 truncate" title={selectedWorkshop.location}>
+                  {selectedWorkshop.location || "Venue details provided upon registration"}
+                </p>
               </div>
             </div>
 
             <div className="mb-5">
-              <p className="text-xs font-semibold text-ink uppercase mb-1">About this Workshop</p>
-              <p className="text-sm text-ink-soft leading-relaxed">
-                {selectedWorkshop.description || "Join hands-on skill training to aid emergency relief efforts and build community resilience."}
+              <p className="text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Workshop Details</p>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                {selectedWorkshop.description || "Hands-on emergency response, logistics coordination, and disaster relief field training."}
               </p>
             </div>
 
-            <div className="p-3 rounded-xl bg-purple-50 border border-purple-200 text-xs text-purple-900 mb-5">
-              💡 Workshop registration is managed directly by the NGO.
+            <div className="flex items-center gap-2.5 p-3 rounded-xl bg-[#eaf6ee]/60 border border-[#b8e2c5] text-xs text-[#0e632d] mb-5">
+              <Info size={15} className="shrink-0 text-[#0e632d]" />
+              <span className="font-medium">Participant registration and attendee rosters are coordinated directly by the host organization.</span>
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-2 border-t border-hairline">
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => setActiveModal(null)}
-                className="px-4 py-2 text-sm font-medium rounded-lg text-ink-soft hover:bg-gray-100"
+                className="px-4 py-2 text-sm font-medium rounded-lg text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 Close
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (selectedWorkshop.form_url && selectedWorkshop.form_url.trim().startsWith("http")) {
-                    window.open(selectedWorkshop.form_url.trim(), "_blank");
-                  } else {
-                    alert("No form attached for now.");
-                  }
-                }}
-                className="px-5 py-2 text-sm font-semibold rounded-lg bg-purple-600 text-white hover:bg-purple-700 shadow-xs"
-              >
-                Register for Workshop
-              </button>
+              {selectedWorkshop.form_url && selectedWorkshop.form_url.trim().startsWith("http") ? (
+                <a
+                  href={selectedWorkshop.form_url.trim()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold rounded-lg bg-[#0e632d] hover:bg-[#0a4d23] text-white shadow-xs transition-colors cursor-pointer"
+                >
+                  <span>Register for Workshop</span>
+                  <ExternalLink size={14} />
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="px-5 py-2 text-sm font-medium rounded-lg bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200"
+                >
+                  Registration Link Pending
+                </button>
+              )}
             </div>
           </div>
         </div>

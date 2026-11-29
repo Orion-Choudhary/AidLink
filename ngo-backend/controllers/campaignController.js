@@ -60,10 +60,10 @@ const notifyVolunteersIfUrgent = async (campaignId, ngoId) => {
     });
 
     const auditDetail = dispatchResult.total > 0
-      ? `Dispatched emergency email alert to ${dispatchResult.sent}/${dispatchResult.total} registered volunteer(s) via Resend`
+      ? `Dispatched emergency email alert to ${dispatchResult.sent}/${dispatchResult.total} registered volunteer(s) via Nodemailer SMTP`
       : 'No registered volunteers found in database to alert';
 
-    await logAudit(campaignId, 'System (Resend)', 'Emergency Alerts Dispatched', auditDetail);
+    await logAudit(campaignId, 'System (Nodemailer SMTP)', 'Emergency Alerts Dispatched', auditDetail);
 
     return dispatchResult;
   } catch (err) {
@@ -94,7 +94,49 @@ exports.getCampaigns = async (req, res) => {
             ) ORDER BY ev.uploaded_at DESC
           ), '[]') FROM evidence ev WHERE ev.campaign_id = c.id) AS evidence,
         (SELECT COALESCE(json_agg(row_to_json(res)), '[]') FROM resources res WHERE res.campaign_id = c.id) AS resources,
-        (SELECT COALESCE(json_agg(row_to_json(vol)), '[]') FROM volunteers vol WHERE vol.campaign_id = c.id) AS volunteers,
+        (SELECT COALESCE(json_agg(
+            json_build_object(
+              'id', vol.id,
+              'campaign_id', vol.campaign_id,
+              'campaignId', vol.campaign_id,
+              'supporter_id', vol.supporter_id,
+              'supporterId', vol.supporter_id,
+              'name', vol.name,
+              'role', vol.role,
+              'skills', vol.skills,
+              'hours_logged', vol.hours_logged,
+              'hoursLogged', vol.hours_logged,
+              'status', vol.status,
+              'applied_on', vol.applied_on,
+              'appliedOn', vol.applied_on,
+              'document_path', vol.document_path,
+              'documentPath', vol.document_path,
+              'email', s.email,
+              'city', s.city,
+              'state', s.state,
+              'reviews', (
+                SELECT COALESCE(json_agg(
+                  json_build_object(
+                    'id', vr.id,
+                    'reviewerName', vr.reviewer_name,
+                    'reviewerRole', vr.reviewer_role,
+                    'sentiment', vr.sentiment,
+                    'rating', vr.rating,
+                    'headline', vr.headline,
+                    'comment', vr.comment,
+                    'date', vr.date
+                  ) ORDER BY vr.date DESC
+                ), '[]')
+                FROM volunteer_reviews vr 
+                WHERE vr.volunteer_id = vol.id OR (vr.supporter_id = vol.supporter_id AND vol.supporter_id IS NOT NULL)
+              ),
+              'averageRating', (
+                SELECT ROUND(AVG(vr.rating), 1)::float
+                FROM volunteer_reviews vr 
+                WHERE vr.volunteer_id = vol.id OR (vr.supporter_id = vol.supporter_id AND vol.supporter_id IS NOT NULL)
+              )
+            )
+        ), '[]') FROM volunteers vol LEFT JOIN supporters s ON vol.supporter_id = s.id WHERE vol.campaign_id = c.id) AS volunteers,
         (SELECT COALESCE(json_agg(row_to_json(don)), '[]') FROM donations don WHERE don.campaign_id = c.id) AS donations,
         (SELECT COALESCE(json_agg(row_to_json(upd)), '[]') FROM updates upd WHERE upd.campaign_id = c.id) AS updates,
         (SELECT COALESCE(json_agg(row_to_json(ir)), '[]') FROM impact_reports ir WHERE ir.campaign_id = c.id) AS "impactReports",
