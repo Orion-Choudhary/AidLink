@@ -111,6 +111,18 @@ export default function Navbar({ userContext }) {
               NGO Directory
             </Link>
 
+            <Link 
+              to="/live-globe" 
+              className={`text-sm font-semibold transition-colors inline-flex items-center gap-1.5 ${
+                location.pathname === '/live-globe'
+                  ? (isHome ? 'text-white border-b-2 border-white pb-1' : 'text-[#0e632d] font-bold')
+                  : (isHome ? 'text-gray-100 hover:text-white' : 'text-gray-600 hover:text-[#0e632d]')
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              Live Globe
+            </Link>
+
             <a 
               href="#contact" 
               onClick={scrollToContact}
@@ -237,6 +249,13 @@ export default function Navbar({ userContext }) {
               className="px-3 py-2 rounded-md hover:bg-green-50 hover:text-[#0e632d] text-gray-800 transition-colors"
             >
               NGO Directory
+            </Link>
+            <Link 
+              to="/live-globe" 
+              className="px-3 py-2 rounded-md hover:bg-green-50 hover:text-[#0e632d] text-gray-800 transition-colors inline-flex items-center gap-2"
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              Live Globe
             </Link>
             <a 
               href="#contact" 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import Icon from '../../../components/Dashboard/Icons';
+import { Drawer } from '@lucasmarkes/hairline/react';
 import StatusBadge from '../../../components/Dashboard/StatusBadge';
+import HairlineFigure from '../../../components/HairlineFigure';
 import { fmtINR, fmtDate } from '../../../data/mockData';
 
 export default function ExpensesPage({ campaigns, onNavCampaign }) {
@@ -48,25 +49,33 @@ export default function ExpensesPage({ campaigns, onNavCampaign }) {
         </button>
       </div>
 
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr><th>Category</th><th>Campaign</th><th>Vendor</th><th>Amount</th><th>Date</th><th>Status</th></tr>
-          </thead>
-          <tbody>
-            {list.map(e => (
-              <tr key={e.id} className="row-clickable" onClick={() => onNavCampaign(e.campaignId, 'expenses')}>
-                <td className="cell-main">{e.category}</td>
-                <td className="faint">{e.campaignName}</td>
-                <td className="faint">{e.vendor}</td>
-                <td className="mono">{fmtINR(e.amount)}</td>
-                <td className="mono">{fmtDate(e.date)}</td>
-                <td><StatusBadge status={e.status} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {list.length === 0 ? (
+        <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '36px 20px' }}>
+          <HairlineFigure component={Drawer} showReadout className="w-44 max-w-full mx-auto mb-2" />
+          <div className="empty-title">No expenses recorded</div>
+          <div className="empty-sub">Declared expenses linked to relief campaigns will appear here.</div>
+        </div>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Category</th><th>Campaign</th><th>Vendor</th><th>Amount</th><th>Date</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              {list.map(e => (
+                <tr key={e.id} className="row-clickable" onClick={() => onNavCampaign(e.campaignId, 'expenses')}>
+                  <td className="cell-main">{e.category}</td>
+                  <td className="faint">{e.campaignName}</td>
+                  <td className="faint">{e.vendor}</td>
+                  <td className="mono">{fmtINR(e.amount)}</td>
+                  <td className="mono">{fmtDate(e.date)}</td>
+                  <td><StatusBadge status={e.status} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

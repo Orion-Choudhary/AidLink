@@ -1,4 +1,6 @@
 import { Link } from "react-router-dom";
+import { Sieve } from "@lucasmarkes/hairline/react";
+import HairlineFigure from "../components/HairlineFigure";
 import usePageTitle from "../hooks/usePageTitle";
 
 export default function NgoPendingVerification() {
@@ -7,10 +9,11 @@ export default function NgoPendingVerification() {
     <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-10">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center">
 
-        {/* Status Icon */}
-        <div className="mx-auto mb-4 h-14 w-14 rounded-full bg-amber-100 flex items-center justify-center">
-          <span className="text-amber-600 text-3xl">⏳</span>
-        </div>
+        {/* Interactive Verification Sieve */}
+        <HairlineFigure
+          component={Sieve}
+          className="w-40 max-w-full mx-auto mb-2"
+        />
 
         {/* Heading */}
         <h1 className="text-2xl font-semibold text-slate-900 mb-2">

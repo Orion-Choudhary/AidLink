@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
+import { Loupe } from '@lucasmarkes/hairline/react';
 import Icon from '../../../components/Dashboard/Icons';
 import StatusBadge from '../../../components/Dashboard/StatusBadge';
+import HairlineFigure from '../../../components/HairlineFigure';
 
 export default function CampaignsList({ campaigns, initialFilter, onNavCampaign, onOpenNewCampaignModal }) {
   const [statusFilter, setStatusFilter] = useState(initialFilter.status || 'all');
@@ -58,7 +60,8 @@ export default function CampaignsList({ campaigns, initialFilter, onNavCampaign,
       </div>
 
       {filteredList.length === 0 ? (
-        <div className="empty">
+        <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '36px 20px' }}>
+          <HairlineFigure component={Loupe} showReadout className="w-44 max-w-full mx-auto mb-2" />
           <div className="empty-title">No campaigns match your filters</div>
           <div className="empty-sub">Try a different status filter or search term.</div>
         </div>

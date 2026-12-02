@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import Globe from 'globe.gl';
 import {
   ArrowLeft,
+  Building2,
+  CloudLightning,
   Compass,
   ExternalLink,
   Flame,
@@ -13,6 +15,7 @@ import {
   Radio,
   RefreshCw,
   RotateCcw,
+  Search,
   ShieldAlert,
   Sun,
   X,
@@ -27,13 +30,13 @@ const EARTH_TEXTURES = {
     globe: 'https://unpkg.com/three-globe/example/img/earth-night.jpg',
     bump: 'https://unpkg.com/three-globe/example/img/earth-topology.png',
     sky: 'https://unpkg.com/three-globe/example/img/night-sky.png',
-    atmosphere: '#38BDF8',
+    atmosphere: '#10B981',
   },
   day: {
     globe: 'https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg',
     bump: 'https://unpkg.com/three-globe/example/img/earth-topology.png',
     sky: 'https://unpkg.com/three-globe/example/img/night-sky.png',
-    atmosphere: '#0EA5E9',
+    atmosphere: '#059669',
   },
 };
 
@@ -49,6 +52,14 @@ function formatTimeAgo(iso) {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
+function getAgeFactor(iso) {
+  if (!iso) return 0.85;
+  const ageHrs = Math.max(0, (Date.now() - new Date(iso).getTime()) / 3600000);
+  if (ageHrs < 1) return 1.25;
+  if (ageHrs < 6) return 1.0;
+  return 0.78;
+}
+
 export default function LiveGlobePage() {
   usePageTitle('Live Global Calamity Globe');
   const containerRef = useRef(null);
@@ -61,18 +72,47 @@ export default function LiveGlobePage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [streamStatus, setStreamStatus] = useState('connecting'); // 'live' | 'connecting' | 'offline'
+  const [arrivalNotice, setArrivalNotice] = useState(null);
+  const [freshBursts, setFreshBursts] = useState([]);
+
+  // Global NGOs & Foundations state (Wikidata)
+  const [globalNgos, setGlobalNgos] = useState([]);
+  const [ngosLoading, setNgosLoading] = useState(true);
+  const [selectedNgo, setSelectedNgo] = useState(null);
+  const [activePanelTab, setActivePanelTab] = useState('ngos'); // 'ngos' | 'calamities'
+  const [ngoKindFilter, setNgoKindFilter] = useState('ALL');
+  const [ngoSearch, setNgoSearch] = useState('');
 
   // Toggleable real-time feed layers
   const [layers, setLayers] = useState({
     usgs: true,
     eonet: true,
     gdacs: true,
-    labels: true,
+    kanari: true,
+    nws: true,
+    globalNgos: true,
     sonar: true,
+    tracks: true,
   });
   const [themeMode, setThemeMode] = useState('night');
   const [autoRotate, setAutoRotate] = useState(true);
-  const [visualStyle, setVisualStyle] = useState('beacons'); // 'beacons' | 'hybrid' | 'reticles' | 'hex'
+  const [layersOpen, setLayersOpen] = useState(false);
+
+  const fetchGlobalNgos = useCallback(async (forceRefresh = false) => {
+    setNgosLoading(true);
+    try {
+      const url = `${API_BASE}/api/live-hazards/global-ngos${forceRefresh ? '?refresh=1' : ''}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setGlobalNgos(Array.isArray(data.organizations) ? data.organizations : []);
+    } catch (_) {
+      // keep existing NGOs if transient error
+    } finally {
+      setNgosLoading(false);
+    }
+  }, []);
 
   const fetchLiveFeeds = useCallback(async (forceRefresh = false) => {
     setIsLoading(true);
@@ -92,12 +132,75 @@ export default function LiveGlobePage() {
     }
   }, []);
 
-  // Initial fetch + auto-refresh every 2 minutes
+  // Initial fetch + SSE real-time push stream for deltas
   useEffect(() => {
     fetchLiveFeeds(false);
-    const interval = setInterval(() => fetchLiveFeeds(false), 120000);
-    return () => clearInterval(interval);
-  }, [fetchLiveFeeds]);
+    fetchGlobalNgos(false);
+
+    const es = new EventSource(`${API_BASE}/api/live-hazards/stream`);
+    es.onopen = () => setStreamStatus('live');
+
+    es.addEventListener('snapshot', (e) => {
+      try {
+        const meta = JSON.parse(e.data);
+        if (meta.updatedAt) setUpdatedAt(meta.updatedAt);
+        if (meta.sources) setSources(meta.sources);
+        setStreamStatus('live');
+      } catch (_) {}
+    });
+
+    es.addEventListener('heartbeat', (e) => {
+      try {
+        const meta = JSON.parse(e.data);
+        if (meta.updatedAt) setUpdatedAt(meta.updatedAt);
+        if (meta.sources) setSources(meta.sources);
+        setStreamStatus('live');
+      } catch (_) {}
+    });
+
+    es.addEventListener('delta', (e) => {
+      try {
+        const delta = JSON.parse(e.data);
+        const incoming = Array.isArray(delta.newEvents) ? delta.newEvents : [];
+        if (delta.updatedAt) setUpdatedAt(delta.updatedAt);
+        if (delta.sources) setSources(delta.sources);
+        if (incoming.length > 0) {
+          setEvents((prev) => {
+            const seen = new Set(incoming.map((x) => x.id));
+            return [...incoming, ...prev.filter((x) => !seen.has(x.id))].slice(0, 350);
+          });
+          setFreshBursts(incoming.slice(0, 6));
+          setArrivalNotice({
+            count: incoming.length,
+            top: incoming[0],
+          });
+          setTimeout(() => setFreshBursts([]), 6500);
+          setTimeout(() => setArrivalNotice(null), 6500);
+        }
+      } catch (_) {}
+    });
+
+    es.onerror = () => setStreamStatus('offline');
+
+    return () => {
+      es.close();
+    };
+  }, [fetchLiveFeeds, fetchGlobalNgos]);
+
+  // Filter global NGOs & foundations
+  const visibleNgos = useMemo(() => {
+    if (!layers.globalNgos) return [];
+    const q = ngoSearch.trim().toLowerCase();
+    return globalNgos.filter((org) => {
+      if (ngoKindFilter !== 'ALL' && org.kind !== ngoKindFilter) return false;
+      if (!q) return true;
+      return (
+        org.name.toLowerCase().includes(q) ||
+        (org.hq && org.hq.toLowerCase().includes(q)) ||
+        org.kind.toLowerCase().includes(q)
+      );
+    });
+  }, [globalNgos, layers.globalNgos, ngoKindFilter, ngoSearch]);
 
   // Filter events by active source layers and category pill
   const visibleEvents = useMemo(() => {
@@ -106,33 +209,58 @@ export default function LiveGlobePage() {
         if (ev.source === 'USGS' && !layers.usgs) return false;
         if (ev.source === 'NASA EONET' && !layers.eonet) return false;
         if (ev.source === 'GDACS' && !layers.gdacs) return false;
+        if (ev.source === 'Kanari' && !layers.kanari) return false;
+        if (ev.source === 'NWS' && !layers.nws) return false;
         if (categoryFilter === 'ALL') return true;
-        if (categoryFilter === 'EARTHQUAKE') return ev.category.toLowerCase().includes('earthquake');
-        if (categoryFilter === 'WILDFIRE') return ev.category.toLowerCase().includes('wildfire');
-        if (categoryFilter === 'STORM') return ev.category.toLowerCase().includes('storm') || ev.category.toLowerCase().includes('cyclone');
-        if (categoryFilter === 'VOLCANO') return ev.category.toLowerCase().includes('volcano');
-        if (categoryFilter === 'FLOOD') return ev.category.toLowerCase().includes('flood');
+        const cat = ev.category.toLowerCase();
+        if (categoryFilter === 'EARTHQUAKE') return cat.includes('earthquake');
+        if (categoryFilter === 'WILDFIRE') return cat.includes('wildfire') || cat.includes('fire');
+        if (categoryFilter === 'STORM') return cat.includes('storm') || cat.includes('cyclone') || cat.includes('tornado') || cat.includes('wind') || cat.includes('winter');
+        if (categoryFilter === 'VOLCANO') return cat.includes('volcano');
+        if (categoryFilter === 'FLOOD') return cat.includes('flood');
         return true;
       })
       .map((ev) => ({
         ...ev,
-        weight:
-          ev.source === 'USGS' && ev.magnitude
-            ? Math.min(1.5, Math.max(0.3, (ev.magnitude - 2.0) * 0.25))
-            : ev.severity === 'critical'
-              ? 1.4
-              : ev.severity === 'high'
-                ? 0.9
-                : 0.5,
+        ageFactor: getAgeFactor(ev.timestamp),
       }));
   }, [events, layers, categoryFilter]);
 
-  // Highlight high/critical events with delicate sonar rings
+  // High/critical events + newly arrived SSE deltas get sonar rings
   const pulseRings = useMemo(() => {
-    return visibleEvents.filter(
+    const base = visibleEvents.filter(
       (ev) => ev.severity === 'critical' || ev.severity === 'high' || (ev.magnitude && ev.magnitude >= 4.8)
     );
-  }, [visibleEvents]);
+    const seen = new Set(base.map((b) => b.id));
+    const extras = freshBursts.filter((b) => !seen.has(b.id));
+    return [...extras, ...base].slice(0, 70);
+  }, [visibleEvents, freshBursts]);
+
+  // Multi-point storm progression paths (from NASA EONET)
+  const stormPaths = useMemo(() => {
+    if (!layers.tracks) return [];
+    return visibleEvents
+      .filter((ev) => Array.isArray(ev.track) && ev.track.length >= 2)
+      .map((ev) => ({
+        id: ev.id,
+        coords: ev.track,
+        color: ev.color || '#38BDF8',
+        title: ev.title,
+      }));
+  }, [visibleEvents, layers.tracks]);
+
+  // Severe weather polygon footprints (from US NWS)
+  const alertPolygons = useMemo(() => {
+    if (!layers.tracks) return [];
+    return visibleEvents
+      .filter((ev) => ev.polygon && ev.polygon.coordinates)
+      .map((ev) => ({
+        id: ev.id,
+        geometry: ev.polygon,
+        color: ev.color || '#38BDF8',
+        event: ev,
+      }));
+  }, [visibleEvents, layers.tracks]);
 
   // Initialize Globe.GL WebGL scene once
   useEffect(() => {
@@ -149,45 +277,86 @@ export default function LiveGlobePage() {
       .atmosphereAltitude(0.16)
       .width(el.clientWidth)
       .height(el.clientHeight)
-      // 1. Flush surface beacon dots (zero vertical towers)
-      // 1. Flush surface beacon dots (zero vertical towers, details on hover only)
+      // 1. Flush surface beacon dots for calamities (details on hover only)
       .pointLat('lat')
       .pointLng('lng')
       .pointColor('color')
       .pointAltitude(0.004)
-      .pointRadius((d) => (d.severity === 'critical' ? 0.42 : d.severity === 'high' ? 0.34 : 0.24))
-      .pointRadius((d) => (d.severity === 'critical' ? 0.48 : d.severity === 'high' ? 0.38 : 0.28))
+      .pointRadius((d) => {
+        const base = d.severity === 'critical' ? 0.44 : d.severity === 'high' ? 0.34 : 0.24;
+        return base * (d.ageFactor || 1);
+      })
       .pointLabel(
         (d) => `
-          <div style="background:rgba(15,23,42,0.94);border:1px solid rgba(148,163,184,0.3);border-radius:8px;padding:8px 10px;color:#F8FAFC;font-family:Inter,sans-serif;max-width:260px;box-shadow:0 8px 24px rgba(0,0,0,0.45);">
-            <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:${d.color};margin-bottom:3px;">${d.source} · ${d.category}</div>
-            <div style="font-size:12.5px;font-weight:600;line-height:1.3;">${d.title}</div>
-            <div style="font-size:11px;color:#94A3B8;margin-top:3px;">${d.location}</div>
-            ${d.magnitude ? `<div style="font-size:11px;color:#CBD5E1;margin-top:4px;">Magnitude: <b>${d.magnitude}${d.magnitudeUnit ? ' ' + d.magnitudeUnit : ''}</b></div>` : ''}
-          <div style="background:rgba(15,23,42,0.96);border:1px solid rgba(148,163,184,0.35);border-radius:10px;padding:10px 12px;color:#F8FAFC;font-family:Inter,sans-serif;max-width:290px;box-shadow:0 12px 30px rgba(0,0,0,0.55);backdrop-filter:blur(8px);">
+          <div style="background:rgba(255,255,255,0.97);border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;color:#0F172A;font-family:Inter,sans-serif;max-width:280px;box-shadow:0 12px 28px rgba(15,23,42,0.22);backdrop-filter:blur(8px);">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
-              <span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:${d.color};">${d.source} · ${d.category}</span>
-              <span style="font-size:10px;color:#94A3B8;font-family:monospace;">${formatTimeAgo(d.timestamp)}</span>
+              <span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:${d.color};">${d.category}</span>
+              <span style="font-size:10px;color:#64748B;font-family:monospace;">${formatTimeAgo(d.timestamp)}</span>
             </div>
-            <div style="font-size:13px;font-weight:600;line-height:1.35;color:#FFFFFF;">${d.title}</div>
-            <div style="font-size:11.5px;color:#CBD5E1;margin-top:4px;">${d.location}</div>
-            <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:6px;padding-top:6px;border-top:1px solid rgba(51,65,85,0.8);font-size:11px;color:#94A3B8;">
-              <span>Coords: <b style="color:#E2E8F0;">${d.lat.toFixed(2)}°, ${d.lng.toFixed(2)}°</b></span>
-              ${d.magnitude != null ? `<span>Mag: <b style="color:#E2E8F0;">${d.magnitude}${d.magnitudeUnit ? ' ' + d.magnitudeUnit : ''}</b></span>` : ''}
-              ${d.depthKm != null ? `<span>Depth: <b style="color:#E2E8F0;">${d.depthKm.toFixed(1)} km</b></span>` : ''}
-              <span>Severity: <b style="color:${d.color};text-transform:capitalize;">${d.severity}</b></span>
+            <div style="font-size:13px;font-weight:600;line-height:1.35;color:#0F172A;">${d.title}</div>
+            <div style="font-size:11.5px;color:#475569;margin-top:3px;">${d.location}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;font-size:11px;color:#64748B;">
+              <span>Coords: <b style="color:#0F172A;">${d.lat.toFixed(2)}°, ${d.lng.toFixed(2)}°</b></span>
+              ${d.magnitude != null ? `<span>Intensity: <b style="color:#0F172A;">${d.magnitude}${d.magnitudeUnit ? ' ' + d.magnitudeUnit : ''}</b></span>` : ''}
+              ${d.depthKm != null ? `<span>Depth: <b style="color:#0F172A;">${d.depthKm.toFixed(1)} km</b></span>` : ''}
             </div>
-            <div style="font-size:10px;color:#64748B;margin-top:5px;">Click beacon to focus &amp; open official source</div>
           </div>
         `
       )
       .onPointClick((d) => {
         setSelectedEvent(d);
+        setSelectedNgo(null);
         setAutoRotate(false);
         globe.pointOfView({ lat: d.lat, lng: d.lng, altitude: 0.9 }, 1100);
       })
+      // 1b. Distinct Emerald Diamond HTML/SVG markers for Global NGOs & Foundations
+      .htmlLat('lat')
+      .htmlLng('lng')
+      .htmlAltitude(0.014)
+      .htmlElement((d) => {
+        const wrapper = document.createElement('div');
+        wrapper.style.position = 'relative';
+        wrapper.style.width = '14px';
+        wrapper.style.height = '14px';
+        wrapper.style.transform = 'translate(-50%, -50%)';
+        wrapper.style.cursor = 'pointer';
+        wrapper.style.pointerEvents = 'auto';
+
+        wrapper.innerHTML = `
+          <svg width="14" height="14" viewBox="0 0 16 16" style="display:block;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.45));transition:transform 0.15s ease;">
+            <path d="M8 1 L15 8 L8 15 L1 8 Z" fill="${d.color}" stroke="#FFFFFF" stroke-width="1.6" />
+            <circle cx="8" cy="8" r="2" fill="#FFFFFF" />
+          </svg>
+          <div data-tip style="display:none;position:absolute;bottom:20px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,0.97);border:1px solid #E2E8F0;border-radius:10px;padding:9px 11px;color:#0F172A;font-family:Inter,sans-serif;width:230px;box-shadow:0 12px 28px rgba(15,23,42,0.22);backdrop-filter:blur(8px);pointer-events:none;z-index:50;">
+            <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:${d.color};margin-bottom:3px;">${d.kind}</div>
+            <div style="font-size:12.5px;font-weight:600;line-height:1.3;color:#0F172A;">${d.name}</div>
+            <div style="font-size:11px;color:#475569;margin-top:2px;">HQ: ${d.hq}</div>
+          </div>
+        `;
+
+        const svg = wrapper.querySelector('svg');
+        const tip = wrapper.querySelector('[data-tip]');
+        wrapper.onmouseenter = () => {
+          if (svg) svg.style.transform = 'scale(1.35)';
+          if (tip) tip.style.display = 'block';
+          wrapper.style.zIndex = '40';
+        };
+        wrapper.onmouseleave = () => {
+          if (svg) svg.style.transform = 'scale(1)';
+          if (tip) tip.style.display = 'none';
+          wrapper.style.zIndex = 'auto';
+        };
+        wrapper.onclick = (e) => {
+          e.stopPropagation();
+          setSelectedNgo(d);
+          setSelectedEvent(null);
+          setAutoRotate(false);
+          globe.pointOfView({ lat: d.lat, lng: d.lng, altitude: 0.9 }, 1100);
+        };
+
+        return wrapper;
+      })
       // 2. Delicate surface sonar rings
-      // 2. Delicate surface sonar rings on high/critical alerts
       .ringLat('lat')
       .ringLng('lng')
       .ringAltitude(0.008)
@@ -201,82 +370,30 @@ export default function LiveGlobePage() {
       .ringMaxRadius((d) => (d.severity === 'critical' ? 3.4 : 2.1))
       .ringPropagationSpeed((d) => (d.severity === 'critical' ? 1.8 : 1.2))
       .ringRepeatPeriod((d) => (d.severity === 'critical' ? 1300 : 2100))
-      // 3. Smooth Gaussian surface heatmap glow
-      .heatmapPointLat('lat')
-      .heatmapPointLng('lng')
-      .heatmapPointWeight('weight')
-      .heatmapTopAltitude(0.006)
-      .heatmapBandwidth(2.6)
-      .heatmapColorSaturation(2.6)
-      // 4. Flat / paper-thin geospatial hex mosaic
-      .hexBinPointLat('lat')
-      .hexBinPointLng('lng')
-      .hexBinPointWeight('weight')
-      .hexBinResolution(3)
-      .hexMargin(0.32)
-      .hexAltitude((d) => Math.min(0.016, 0.004 + d.points.length * 0.0025))
-      .hexTopColor((d) => {
-        const hasCritical = d.points.some((p) => p.severity === 'critical');
-        const hasHigh = d.points.some((p) => p.severity === 'high');
-        return hasCritical ? 'rgba(244,63,94,0.88)' : hasHigh ? 'rgba(251,146,60,0.82)' : 'rgba(56,189,248,0.75)';
-      })
-      .hexSideColor((d) => {
-        const hasCritical = d.points.some((p) => p.severity === 'critical');
-        return hasCritical ? 'rgba(244,63,94,0.45)' : 'rgba(56,189,248,0.35)';
-      })
-      .hexLabel((d) => {
-        const top = d.points[0];
-        return `<div style="background:rgba(15,23,42,0.92);border:1px solid rgba(148,163,184,0.3);border-radius:8px;padding:7px 10px;color:#F8FAFC;font-family:Inter,sans-serif;font-size:11.5px;"><b>${d.points.length} active event${d.points.length > 1 ? 's' : ''}</b><div style="color:#94A3B8;margin-top:2px;">${top?.title || ''}</div></div>`;
-      })
-      .onHexClick((d) => {
-        const top = d.points?.[0];
-        if (top) {
-          setSelectedEvent(top);
+      // 3. NASA EONET storm & wildfire progression paths
+      .pathPoints('coords')
+      .pathPointLat((p) => p[0])
+      .pathPointLng((p) => p[1])
+      .pathPointAlt(0.006)
+      .pathColor((d) => d.color)
+      .pathStroke(1.6)
+      .pathDashLength(0.25)
+      .pathDashGap(0.12)
+      .pathDashAnimateTime(3500)
+      .pathLabel((d) => d.title)
+      // 4. Severe weather alert polygons flush on surface
+      .polygonGeoJsonGeometry('geometry')
+      .polygonAltitude(0.003)
+      .polygonCapColor((d) => `${d.color}44`)
+      .polygonSideColor(() => 'rgba(0,0,0,0)')
+      .polygonStrokeColor((d) => d.color)
+      .onPolygonClick((d) => {
+        if (d.event) {
+          setSelectedEvent(d.event);
           setAutoRotate(false);
-          globe.pointOfView({ lat: top.lat, lng: top.lng, altitude: 0.9 }, 1100);
+          globe.pointOfView({ lat: d.event.lat, lng: d.event.lng, altitude: 0.9 }, 1100);
         }
-      })
-      // 5. Minimalist glowing tactical reticles (HTML/SVG)
-      .htmlLat('lat')
-      .htmlLng('lng')
-      .htmlAltitude(0.006)
-      .htmlElement((d) => {
-        const size = d.severity === 'critical' ? 14 : d.severity === 'high' ? 11 : 8;
-        const el = document.createElement('button');
-        el.type = 'button';
-        el.title = `${d.source} · ${d.title}`;
-        el.style.cssText = `
-          width:${size}px;height:${size}px;border-radius:999px;
-          border:1.5px solid ${d.color};
-          background:radial-gradient(circle, ${d.color} 0%, ${d.color}55 45%, transparent 72%);
-          box-shadow:0 0 ${size}px ${d.color}99;
-          cursor:pointer;pointer-events:auto;padding:0;
-          transform:translate(-50%,-50%);transition:transform 0.15s ease;
-        `;
-        el.onmouseenter = () => { el.style.transform = 'translate(-50%,-50%) scale(1.45)'; };
-        el.onmouseleave = () => { el.style.transform = 'translate(-50%,-50%) scale(1)'; };
-        el.onclick = () => {
-          setSelectedEvent(d);
-          setAutoRotate(false);
-          globe.pointOfView({ lat: d.lat, lng: d.lng, altitude: 0.9 }, 1100);
-        };
-        return el;
-      })
-      // Labels
-      .labelLat('lat')
-      .labelLng('lng')
-      .labelAltitude(0.012)
-      .labelText((d) => (d.title || '').slice(0, 26))
-      .labelSize(0.54)
-      .labelDotRadius(0.18)
-      .labelColor(() => 'rgba(248, 250, 252, 0.82)')
-      .labelResolution(2)
-      .onLabelClick((d) => {
-        setSelectedEvent(d);
-        setAutoRotate(false);
-        globe.pointOfView({ lat: d.lat, lng: d.lng, altitude: 0.9 }, 1100);
       });
-      .ringRepeatPeriod((d) => (d.severity === 'critical' ? 1300 : 2100));
 
     globe.pointOfView(GLOBAL_POV, 0);
     globe.controls().enableDamping = true;
@@ -315,44 +432,36 @@ export default function LiveGlobePage() {
     globe.controls().autoRotateSpeed = 0.4;
   }, [autoRotate]);
 
-  // Sync live hazard data onto globe layers based on selected surface style
-  // Sync flush beacons & sonar rings (no permanent overlapping text labels)
+  // Sync flush beacons, sonar rings, paths & polygons
   useEffect(() => {
     const globe = globeRef.current;
     if (!globe) return;
 
-    const criticalOnly = pulseRings.filter((e) => e.severity === 'critical');
     globe.pointsData(visibleEvents);
+    globe.htmlElementsData(visibleNgos);
     globe.ringsData(layers.sonar ? pulseRings : []);
+    globe.pathsData(stormPaths);
+    globe.polygonsData(alertPolygons);
     globe.labelsData([]);
-  }, [visibleEvents, pulseRings, layers.sonar]);
-
-    globe.pointsData(
-      visualStyle === 'beacons' || visualStyle === 'hybrid' ? visibleEvents : []
-    );
-    globe.ringsData(
-      visualStyle === 'beacons'
-        ? pulseRings
-        : visualStyle === 'hybrid' || visualStyle === 'reticles'
-          ? criticalOnly
-          : []
-    );
-    globe.heatmapsData(
-      visualStyle === 'hybrid' && visibleEvents.length > 0 ? [visibleEvents] : []
-    );
-    globe.hexBinPointsData(visualStyle === 'hex' ? visibleEvents : []);
-    globe.htmlElementsData(visualStyle === 'reticles' ? visibleEvents.slice(0, 55) : []);
-    globe.labelsData(layers.labels ? pulseRings.slice(0, 16) : []);
-  }, [visibleEvents, pulseRings, layers.labels, visualStyle]);
+  }, [visibleEvents, visibleNgos, pulseRings, stormPaths, alertPolygons, layers.sonar]);
 
   const flyToEvent = (ev) => {
     setSelectedEvent(ev);
+    setSelectedNgo(null);
     setAutoRotate(false);
     globeRef.current?.pointOfView({ lat: ev.lat, lng: ev.lng, altitude: 0.9 }, 1100);
   };
 
+  const flyToNgo = (org) => {
+    setSelectedNgo(org);
+    setSelectedEvent(null);
+    setAutoRotate(false);
+    globeRef.current?.pointOfView({ lat: org.lat, lng: org.lng, altitude: 0.9 }, 1100);
+  };
+
   const resetCamera = () => {
     setSelectedEvent(null);
+    setSelectedNgo(null);
     globeRef.current?.pointOfView(GLOBAL_POV, 1000);
   };
 
@@ -361,72 +470,74 @@ export default function LiveGlobePage() {
       {/* Full-bleed WebGL Globe Canvas */}
       <div ref={containerRef} className="absolute inset-0 w-full h-full" />
 
-      {/* Overlay UI Shell — flex column prevents header/panel overlap at any screen width */}
+      {/* Overlay UI Shell */}
       <div className="pointer-events-none absolute inset-0 z-20 flex flex-col p-4 gap-3">
         {/* Top Command Bar */}
         <header className="flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-          <div className="pointer-events-auto flex items-center gap-3 bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-xl px-3.5 py-2 shadow-xl">
+          <div className="pointer-events-auto flex items-center gap-3 bg-white/95 backdrop-blur-md border border-gray-200 rounded-xl px-3.5 py-2 shadow-lg text-gray-900">
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-600 hover:text-gray-900 transition-colors"
             >
               <ArrowLeft size={14} />
               Home
             </Link>
-            <div className="h-4 w-px bg-slate-700" />
+            <div className="h-4 w-px bg-gray-200" />
             <div className="flex items-center gap-2">
-              <span className="relative flex h-2.5 w-2.5">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-sky-500" />
+              <div className="w-6 h-6 rounded-md bg-[#0e632d] flex items-center justify-center text-white font-bold text-xs">
+                A
+              </div>
+              <span className="font-display font-bold text-sm tracking-tight text-gray-900">
+                Live Calamity Globe
               </span>
-              <span className="font-display font-bold text-sm tracking-tight text-white">
-                Global Calamity Feed
-              </span>
-              <span className="hidden sm:inline text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30">
-                USGS · NASA EONET · GDACS
+              <span className="relative flex h-2 w-2" title={streamStatus === 'live' ? 'Live stream connected' : 'Syncing'}>
+                <span
+                  className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                    streamStatus === 'live' ? 'bg-emerald-500' : 'bg-amber-400'
+                  }`}
+                />
+                <span
+                  className={`relative inline-flex rounded-full h-2 w-2 ${
+                    streamStatus === 'live' ? 'bg-emerald-600' : 'bg-amber-500'
+                  }`}
+                />
               </span>
             </div>
           </div>
 
-          {/* Feed Layer & View Controls */}
-          <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-xl p-1.5 shadow-xl">
-            {[
-              { key: 'usgs', label: `USGS (${sources?.usgs?.count ?? 0})`, icon: Radio },
-              { key: 'eonet', label: `EONET (${sources?.eonet?.count ?? 0})`, icon: Flame },
-              { key: 'gdacs', label: `GDACS (${sources?.gdacs?.count ?? 0})`, icon: ShieldAlert },
-              { key: 'labels', label: 'Labels', icon: Layers },
-              { key: 'sonar', label: 'Sonar Rings', icon: Layers },
-            ].map(({ key, label, icon: IconComp }) => (
-              <button
-                key={key}
-                onClick={() => setLayers((prev) => ({ ...prev, [key]: !prev[key] }))}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                  layers[key]
-                    ? 'bg-sky-500/20 text-sky-200 border border-sky-500/40'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800 border border-transparent'
-                }`}
-              >
-                <IconComp size={13} />
-                {label}
-              </button>
-            ))}
+          {/* Compact View & Layer Controls */}
+          <div className="pointer-events-auto relative flex items-center gap-1.5 bg-white/95 backdrop-blur-md border border-gray-200 rounded-xl p-1.5 shadow-lg">
+            <button
+              onClick={() => setLayersOpen((o) => !o)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                layersOpen
+                  ? 'bg-emerald-50 text-[#0e632d] border border-emerald-200'
+                  : 'text-gray-700 hover:bg-gray-100 border border-transparent'
+              }`}
+            >
+              <Layers size={13} />
+              Layers
+            </button>
 
-            <div className="h-5 w-px bg-slate-700 mx-1" />
+            <div className="h-5 w-px bg-gray-200 mx-0.5" />
 
             <button
-              onClick={() => fetchLiveFeeds(true)}
-              disabled={isLoading}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 cursor-pointer disabled:opacity-50"
-              title="Force refresh live upstream APIs"
+              onClick={() => {
+                fetchLiveFeeds(true);
+                fetchGlobalNgos(true);
+              }}
+              disabled={isLoading || ngosLoading}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-gray-100 hover:bg-gray-200 text-gray-800 cursor-pointer disabled:opacity-50"
+              title="Refresh live feeds"
             >
-              <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
+              <RefreshCw size={13} className={isLoading || ngosLoading ? 'animate-spin' : ''} />
               Refresh
             </button>
 
             <button
               onClick={() => setAutoRotate((r) => !r)}
               className={`p-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
-                autoRotate ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                autoRotate ? 'bg-emerald-50 text-[#0e632d]' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100'
               }`}
               title="Toggle Auto-Rotate"
             >
@@ -435,7 +546,7 @@ export default function LiveGlobePage() {
 
             <button
               onClick={() => setThemeMode((m) => (m === 'night' ? 'day' : 'night'))}
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+              className="p-1.5 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 cursor-pointer"
               title="Switch Night / Satellite Day"
             >
               {themeMode === 'night' ? <Sun size={14} /> : <Moon size={14} />}
@@ -443,237 +554,399 @@ export default function LiveGlobePage() {
 
             <button
               onClick={resetCamera}
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+              className="p-1.5 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 cursor-pointer"
               title="Reset Global View"
             >
               <RotateCcw size={14} />
             </button>
+
+            {layersOpen && (
+              <div className="absolute right-0 top-full mt-2 w-56 bg-white/95 backdrop-blur-md border border-gray-200 rounded-xl p-2 shadow-xl z-30 flex flex-col gap-1">
+                {[
+                  { key: 'globalNgos', label: `Global NGOs (${globalNgos.length})`, icon: Building2 },
+                  { key: 'usgs', label: `USGS (${sources?.usgs?.count ?? 0})`, icon: Radio },
+                  { key: 'eonet', label: `EONET (${sources?.eonet?.count ?? 0})`, icon: Globe2 },
+                  { key: 'gdacs', label: `GDACS (${sources?.gdacs?.count ?? 0})`, icon: ShieldAlert },
+                  { key: 'kanari', label: `Kanari (${sources?.kanari?.count ?? 0})`, icon: Flame },
+                  { key: 'nws', label: `NWS (${sources?.nws?.count ?? 0})`, icon: CloudLightning },
+                  { key: 'sonar', label: 'Sonar Rings', icon: Layers },
+                  { key: 'tracks', label: 'Storm Tracks', icon: Compass },
+                ].map(({ key, label, icon: IconComp }) => (
+                  <button
+                    key={key}
+                    onClick={() => setLayers((prev) => ({ ...prev, [key]: !prev[key] }))}
+                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                      layers[key]
+                        ? 'bg-emerald-50 text-[#0e632d] font-semibold'
+                        : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <IconComp size={13} />
+                      {label}
+                    </span>
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        layers[key] ? 'bg-[#0e632d]' : 'bg-gray-300'
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </header>
 
-        {/* Body Overlay: Left Live Events Panel + Bottom-Right Legend */}
+        {/* Body Overlay: Left Live Events / Global NGOs Panel + Bottom-Right Arrival Pill */}
         <div className="flex-1 min-h-0 flex items-start justify-between gap-4">
           <aside className="w-80 max-w-[calc(100vw-2rem)] max-h-full flex flex-col gap-3">
-        <div className="pointer-events-auto bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-xl p-3.5 shadow-2xl flex flex-col max-h-[62vh]">
-          <div className="flex items-center justify-between mb-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
-              <Globe2 size={14} className="text-sky-400" />
-              Live Calamities ({visibleEvents.length})
-            </h2>
-            <span className="text-[10px] font-mono text-slate-400">
-              {updatedAt ? formatTimeAgo(updatedAt) : 'Syncing...'}
-            </span>
-          </div>
-
-          {/* Category filter pills */}
-          <div className="flex flex-wrap gap-1 mb-2.5">
-            {[
-              { id: 'ALL', label: 'All' },
-              { id: 'EARTHQUAKE', label: 'Quakes' },
-              { id: 'WILDFIRE', label: 'Wildfires' },
-              { id: 'STORM', label: 'Storms' },
-              { id: 'VOLCANO', label: 'Volcanoes' },
-              { id: 'FLOOD', label: 'Floods' },
-            ].map((cat) => (
-              <button
-                key={cat.id}
-                onClick={() => setCategoryFilter(cat.id)}
-                className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                  categoryFilter === cat.id
-                    ? 'bg-sky-500 text-slate-950 font-semibold'
-                    : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
-
-          {errorMsg ? (
-            <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200">
-              {errorMsg}
-            </div>
-          ) : isLoading && visibleEvents.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">
-              Fetching live feeds from USGS, NASA EONET &amp; GDACS...
-            </div>
-          ) : visibleEvents.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">
-              No live events match the active filters.
-            </div>
-          ) : (
-            <div className="space-y-1.5 overflow-y-auto pr-1">
-              {visibleEvents.slice(0, 50).map((ev) => {
-                const isSelected = selectedEvent?.id === ev.id;
-                return (
-                  <button
-                    key={ev.id}
-                    onClick={() => flyToEvent(ev)}
-                    className={`w-full text-left p-2.5 rounded-lg border transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-slate-800/95 border-sky-400/60 shadow-md'
-                        : 'bg-slate-950/50 border-slate-800 hover:border-slate-600 hover:bg-slate-800/60'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span
-                        className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide"
-                        style={{ color: ev.color }}
-                      >
-                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: ev.color }} />
-                        {ev.source} · {ev.category}
-                      </span>
-                      <span className="text-[10px] font-mono text-slate-400">
-                        {formatTimeAgo(ev.timestamp)}
-                      </span>
-                    </div>
-                    <div className="text-xs font-semibold text-white line-clamp-1">{ev.title}</div>
-                    <div className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5 truncate">
-                      <MapPin size={11} className="shrink-0" />
-                      <span className="truncate">{ev.location}</span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Selected Live Event Inspector */}
-        {selectedEvent && (
-          <div className="pointer-events-auto bg-slate-900/92 backdrop-blur-md border border-sky-500/40 rounded-xl p-4 shadow-2xl">
-            <div className="flex items-start justify-between gap-2">
-              <span
-                className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border"
-                style={{
-                  color: selectedEvent.color,
-                  borderColor: `${selectedEvent.color}55`,
-                  backgroundColor: `${selectedEvent.color}18`,
-                }}
-              >
-                {selectedEvent.source} · {selectedEvent.category}
-              </span>
-              <button
-                onClick={() => setSelectedEvent(null)}
-                className="text-slate-400 hover:text-white p-0.5 cursor-pointer"
-                aria-label="Close event details"
-              >
-                <X size={15} />
-              </button>
-            </div>
-
-            <h3 className="text-sm font-bold text-white mt-2 leading-snug">{selectedEvent.title}</h3>
-            <p className="text-xs text-slate-400 mt-1 flex items-center gap-1">
-              <MapPin size={12} />
-              {selectedEvent.location} ({selectedEvent.lat.toFixed(2)}°, {selectedEvent.lng.toFixed(2)}°)
-            </p>
-
-            <div className="mt-3 pt-2.5 border-t border-slate-800 grid grid-cols-2 gap-2 text-xs">
-              <div>
-                <div className="text-[10px] uppercase text-slate-500">Reported</div>
-                <div className="text-slate-200 font-medium">{formatTimeAgo(selectedEvent.timestamp)}</div>
-              </div>
-              {selectedEvent.magnitude != null && (
-                <div>
-                  <div className="text-[10px] uppercase text-slate-500">Magnitude</div>
-                  <div className="text-slate-200 font-mono font-bold">
-                    {selectedEvent.magnitude}
-                    {selectedEvent.magnitudeUnit ? ` ${selectedEvent.magnitudeUnit}` : ''}
-                  </div>
-                </div>
-              )}
-              {selectedEvent.depthKm != null && (
-                <div>
-                  <div className="text-[10px] uppercase text-slate-500">Depth</div>
-                  <div className="text-slate-200 font-mono">{selectedEvent.depthKm.toFixed(1)} km</div>
-                </div>
-              )}
-              <div>
-                <div className="text-[10px] uppercase text-slate-500">Severity</div>
-                <div className="text-slate-200 capitalize font-medium">{selectedEvent.severity}</div>
-              </div>
-            </div>
-
-            <div className="mt-3 flex gap-2">
-              {selectedEvent.url && (
-                <a
-                  href={selectedEvent.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold"
-                >
-                  Official Source
-                  <ExternalLink size={12} />
-                </a>
-              )}
-              <button
-                onClick={resetCamera}
-                className="py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium cursor-pointer"
-              >
-                Zoom Out
-              </button>
-            </div>
-          </div>
-        )}
-          </aside>
-
-          {/* Bottom-Right Style Switcher & Feed Legend */}
-          <div className="pointer-events-auto self-end flex flex-col items-end gap-2.5">
-            <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-xl p-1.5 shadow-2xl flex flex-wrap items-center gap-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-2">
-                Hotspot Style
-          {/* Bottom-Right Feed Legend */}
-          <div className="pointer-events-auto self-end hidden md:block bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-xl px-3.5 py-2 shadow-2xl text-[11px]">
-            <div className="flex flex-wrap items-center gap-3 text-slate-300">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-amber-400" />
-                USGS Quakes (24h, M2.5+)
-              </span>
-              {[
-                { id: 'beacons', label: 'Flush Beacons + Sonar' },
-                { id: 'hybrid', label: 'Heatmap + Beacons' },
-                { id: 'reticles', label: 'Tactical Reticles' },
-                { id: 'hex', label: 'Flat Hex Grid' },
-              ].map((st) => (
+            <div className="pointer-events-auto bg-white/95 backdrop-blur-md border border-gray-200 rounded-xl p-3.5 shadow-xl flex flex-col max-h-[62vh] text-gray-900">
+              {/* 2-Tab Switcher: NGOs & Foundations vs Live Calamities */}
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-gray-100 mb-3">
                 <button
-                  key={st.id}
-                  onClick={() => setVisualStyle(st.id)}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                    visualStyle === st.id
-                      ? 'bg-sky-500 text-slate-950 font-semibold shadow-sm'
-                      : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                  onClick={() => setActivePanelTab('ngos')}
+                  className={`py-1.5 px-2 rounded-md text-[11px] font-semibold transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                    activePanelTab === 'ngos'
+                      ? 'bg-white text-[#0e632d] shadow-sm'
+                      : 'text-gray-600 hover:text-gray-900'
                   }`}
                 >
-                  {st.label}
+                  <Building2 size={12} />
+                  NGOs ({visibleNgos.length})
                 </button>
-              ))}
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-orange-400" />
-                NASA EONET Events
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-rose-500" />
-                GDACS Alerts
-              </span>
-              <span className="text-slate-500">· Hover any beacon for full details</span>
+                <button
+                  onClick={() => setActivePanelTab('calamities')}
+                  className={`py-1.5 px-2 rounded-md text-[11px] font-semibold transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                    activePanelTab === 'calamities'
+                      ? 'bg-white text-[#0e632d] shadow-sm'
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  <Globe2 size={12} />
+                  Calamities ({visibleEvents.length})
+                </button>
+              </div>
+
+              {activePanelTab === 'ngos' ? (
+                <>
+                  {/* Global NGOs Search */}
+                  <div className="relative mb-2">
+                    <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      type="text"
+                      value={ngoSearch}
+                      onChange={(e) => setNgoSearch(e.target.value)}
+                      placeholder="Search NGOs, foundations, cities..."
+                      className="w-full pl-8 pr-7 py-1.5 text-xs bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-[#0e632d] text-gray-900"
+                    />
+                    {ngoSearch && (
+                      <button
+                        onClick={() => setNgoSearch('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Kind filter pills */}
+                  <div className="flex flex-wrap gap-1 mb-2.5">
+                    {[
+                      { id: 'ALL', label: 'All' },
+                      { id: 'NGO', label: 'NGOs' },
+                      { id: 'Foundation', label: 'Foundations' },
+                      { id: 'Charity', label: 'Charities' },
+                      { id: 'Nonprofit', label: 'Nonprofits' },
+                    ].map((k) => (
+                      <button
+                        key={k.id}
+                        onClick={() => setNgoKindFilter(k.id)}
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                          ngoKindFilter === k.id
+                            ? 'bg-[#0e632d] text-white font-semibold'
+                            : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                        }`}
+                      >
+                        {k.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {ngosLoading && visibleNgos.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-gray-500">
+                      Loading global NGOs &amp; foundations...
+                    </div>
+                  ) : visibleNgos.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-gray-500">
+                      No organizations found.
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 overflow-y-auto pr-1">
+                      {visibleNgos.slice(0, 100).map((org) => {
+                        const isSelected = selectedNgo?.id === org.id;
+                        return (
+                          <button
+                            key={org.id}
+                            onClick={() => flyToNgo(org)}
+                            className={`w-full text-left p-2.5 rounded-lg border transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-emerald-50/80 border-emerald-500/60 shadow-sm'
+                                : 'bg-gray-50/80 border-gray-200 hover:border-gray-300 hover:bg-gray-100/80'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <span
+                                className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide"
+                                style={{ color: org.color }}
+                              >
+                                <span className="w-2 h-2 rotate-45 rounded-[1px]" style={{ backgroundColor: org.color }} />
+                                {org.kind}
+                              </span>
+                            </div>
+                            <div className="text-xs font-semibold text-gray-900 line-clamp-1">{org.name}</div>
+                            <div className="text-[11px] text-gray-500 flex items-center gap-1 mt-0.5 truncate">
+                              <MapPin size={11} className="shrink-0" />
+                              <span className="truncate">{org.hq}</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between mb-2">
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-gray-800 flex items-center gap-1.5">
+                      <Globe2 size={14} className="text-[#0e632d]" />
+                      Live Calamities ({visibleEvents.length})
+                    </h2>
+                    <span className="text-[11px] font-mono text-gray-400">
+                      {updatedAt ? formatTimeAgo(updatedAt) : 'Syncing...'}
+                    </span>
+                  </div>
+
+                  {/* Category filter pills */}
+                  <div className="flex flex-wrap gap-1 mb-2.5">
+                    {[
+                      { id: 'ALL', label: 'All' },
+                      { id: 'EARTHQUAKE', label: 'Quakes' },
+                      { id: 'WILDFIRE', label: 'Wildfires' },
+                      { id: 'STORM', label: 'Storms' },
+                      { id: 'VOLCANO', label: 'Volcanoes' },
+                      { id: 'FLOOD', label: 'Floods' },
+                    ].map((cat) => (
+                      <button
+                        key={cat.id}
+                        onClick={() => setCategoryFilter(cat.id)}
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                          categoryFilter === cat.id
+                            ? 'bg-[#0e632d] text-white font-semibold'
+                            : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {errorMsg ? (
+                    <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
+                      {errorMsg}
+                    </div>
+                  ) : isLoading && visibleEvents.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-gray-500">
+                      Loading live events...
+                    </div>
+                  ) : visibleEvents.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-gray-500">
+                      No events found.
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 overflow-y-auto pr-1">
+                      {visibleEvents.slice(0, 75).map((ev) => {
+                        const isSelected = selectedEvent?.id === ev.id;
+                        return (
+                          <button
+                            key={ev.id}
+                            onClick={() => flyToEvent(ev)}
+                            className={`w-full text-left p-2.5 rounded-lg border transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-emerald-50/80 border-emerald-500/60 shadow-sm'
+                                : 'bg-gray-50/80 border-gray-200 hover:border-gray-300 hover:bg-gray-100/80'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <span
+                                className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide"
+                                style={{ color: ev.color }}
+                              >
+                                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: ev.color }} />
+                                {ev.category}
+                              </span>
+                              <span className="text-[10px] font-mono text-gray-400">
+                                {formatTimeAgo(ev.timestamp)}
+                              </span>
+                            </div>
+                            <div className="text-xs font-semibold text-gray-900 line-clamp-1">{ev.title}</div>
+                            <div className="text-[11px] text-gray-500 flex items-center gap-1 mt-0.5 truncate">
+                              <MapPin size={11} className="shrink-0" />
+                              <span className="truncate">{ev.location}</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
             </div>
 
-            <div className="hidden md:block bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-xl px-3.5 py-2 shadow-2xl text-[11px]">
-              <div className="flex flex-wrap items-center gap-3 text-slate-300">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-amber-400" />
-                  USGS Quakes (24h, M2.5+)
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-orange-400" />
-                  NASA EONET Events
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-rose-500" />
-                  GDACS Alerts
-                </span>
+            {/* Selected Organization Inspector */}
+            {selectedNgo && (
+              <div className="pointer-events-auto bg-white/95 backdrop-blur-md border border-emerald-500/50 rounded-xl p-4 shadow-xl text-gray-900">
+                <div className="flex items-start justify-between gap-2">
+                  <span
+                    className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border"
+                    style={{
+                      color: selectedNgo.color,
+                      borderColor: `${selectedNgo.color}55`,
+                      backgroundColor: `${selectedNgo.color}14`,
+                    }}
+                  >
+                    {selectedNgo.kind}
+                  </span>
+                  <button
+                    onClick={() => setSelectedNgo(null)}
+                    className="text-gray-400 hover:text-gray-700 p-0.5 cursor-pointer"
+                    aria-label="Close organization details"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+
+                <h3 className="text-sm font-bold text-gray-900 mt-2 leading-snug">{selectedNgo.name}</h3>
+                <p className="text-xs text-gray-500 mt-1 flex items-center gap-1">
+                  <MapPin size={12} />
+                  {selectedNgo.hq} ({selectedNgo.lat.toFixed(2)}°, {selectedNgo.lng.toFixed(2)}°)
+                </p>
+
+                <div className="mt-3 flex gap-2">
+                  {(selectedNgo.website || selectedNgo.wikidataUrl) && (
+                    <a
+                      href={selectedNgo.website || selectedNgo.wikidataUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-[#0e632d] hover:bg-[#0b4f24] text-white text-xs font-semibold transition-colors"
+                    >
+                      {selectedNgo.website ? 'Official Website' : 'Wikidata Record'}
+                      <ExternalLink size={12} />
+                    </a>
+                  )}
+                  <button
+                    onClick={resetCamera}
+                    className="py-1.5 px-3 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium cursor-pointer"
+                  >
+                    Zoom Out
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
+
+            {/* Selected Live Event Inspector */}
+            {selectedEvent && (
+              <div className="pointer-events-auto bg-white/95 backdrop-blur-md border border-emerald-500/50 rounded-xl p-4 shadow-xl text-gray-900">
+                <div className="flex items-start justify-between gap-2">
+                  <span
+                    className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border"
+                    style={{
+                      color: selectedEvent.color,
+                      borderColor: `${selectedEvent.color}55`,
+                      backgroundColor: `${selectedEvent.color}14`,
+                    }}
+                  >
+                    {selectedEvent.category}
+                  </span>
+                  <button
+                    onClick={() => setSelectedEvent(null)}
+                    className="text-gray-400 hover:text-gray-700 p-0.5 cursor-pointer"
+                    aria-label="Close event details"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+
+                <h3 className="text-sm font-bold text-gray-900 mt-2 leading-snug">{selectedEvent.title}</h3>
+                <p className="text-xs text-gray-500 mt-1 flex items-center gap-1">
+                  <MapPin size={12} />
+                  {selectedEvent.location} ({selectedEvent.lat.toFixed(2)}°, {selectedEvent.lng.toFixed(2)}°)
+                </p>
+
+                <div className="mt-3 pt-2.5 border-t border-gray-200 grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <div className="text-[10px] uppercase text-gray-400">Reported</div>
+                    <div className="text-gray-900 font-medium">{formatTimeAgo(selectedEvent.timestamp)}</div>
+                  </div>
+                  {selectedEvent.magnitude != null && (
+                    <div>
+                      <div className="text-[10px] uppercase text-gray-400">Intensity</div>
+                      <div className="text-gray-900 font-mono font-bold">
+                        {selectedEvent.magnitude}
+                        {selectedEvent.magnitudeUnit ? ` ${selectedEvent.magnitudeUnit}` : ''}
+                      </div>
+                    </div>
+                  )}
+                  {selectedEvent.depthKm != null && (
+                    <div>
+                      <div className="text-[10px] uppercase text-gray-400">Depth</div>
+                      <div className="text-gray-900 font-mono">{selectedEvent.depthKm.toFixed(1)} km</div>
+                    </div>
+                  )}
+                  <div>
+                    <div className="text-[10px] uppercase text-gray-400">Severity</div>
+                    <div className="text-gray-900 capitalize font-medium">{selectedEvent.severity}</div>
+                  </div>
+                </div>
+
+                <div className="mt-3 flex gap-2">
+                  {selectedEvent.url && (
+                    <a
+                      href={selectedEvent.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg bg-[#0e632d] hover:bg-[#0b4f24] text-white text-xs font-semibold transition-colors"
+                    >
+                      Official Source
+                      <ExternalLink size={12} />
+                    </a>
+                  )}
+                  <button
+                    onClick={resetCamera}
+                    className="py-1.5 px-3 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-medium cursor-pointer"
+                  >
+                    Zoom Out
+                  </button>
+                </div>
+              </div>
+            )}
+          </aside>
+
+          {/* Bottom-Right Live Arrival Notice */}
+          <div className="pointer-events-auto self-end flex flex-col items-end gap-2">
+            {arrivalNotice && (
+              <button
+                onClick={() => flyToEvent(arrivalNotice.top)}
+                className="bg-white/95 backdrop-blur-md border border-emerald-500/60 rounded-xl px-3.5 py-2 shadow-xl text-left cursor-pointer hover:border-emerald-600 transition-colors max-w-xs"
+              >
+                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#0e632d]">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+                  +{arrivalNotice.count} New Live Update{arrivalNotice.count > 1 ? 's' : ''}
+                </div>
+                <div className="text-xs font-semibold text-gray-900 truncate mt-0.5">
+                  {arrivalNotice.top?.title}
+                </div>
+              </button>
+            )}
           </div>
         </div>
       </div>

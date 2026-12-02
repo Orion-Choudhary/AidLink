@@ -1,6 +1,8 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Compass, Home, ArrowLeft, ShieldAlert } from 'lucide-react';
+import { Compass, Home, ArrowLeft } from 'lucide-react';
+import { Query } from '@lucasmarkes/hairline/react';
+import HairlineFigure from '../components/HairlineFigure';
 import usePageTitle from '../hooks/usePageTitle';
 
 export default function NotFoundPage() {
@@ -11,10 +13,12 @@ export default function NotFoundPage() {
     <div className="min-h-[80vh] flex items-center justify-center bg-gradient-to-b from-green-50/50 via-white to-gray-50 px-4 py-16">
       <div className="max-w-xl w-full text-center">
         
-        {/* Visual Badge */}
-        <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-[#eaf6ee] text-[#0e632d] border border-[#b8e2c5] shadow-sm mb-6 animate-pulse">
-          <ShieldAlert size={40} />
-        </div>
+        {/* Interactive Hairline Figure */}
+        <HairlineFigure
+          component={Query}
+          className="w-44 max-w-full mx-auto mb-3"
+          plateColor="#f9fdfb"
+        />
 
         {/* Status Code */}
         <span className="block text-sm font-bold uppercase tracking-widest text-[#0e632d] mb-2">

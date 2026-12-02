@@ -40,6 +40,11 @@ export default function Footer() {
                   </Link>
                 </li>
                 <li>
+                  <Link to="/live-globe" className="text-slate-300 hover:text-white hover:underline underline-offset-4 transition-colors">
+                    Live Global Calamity Globe
+                  </Link>
+                </li>
+                <li>
                   <Link to="/AboutUs" className="text-slate-300 hover:text-white hover:underline underline-offset-4 transition-colors">
                     About Us &amp; Verification Model
                   </Link>

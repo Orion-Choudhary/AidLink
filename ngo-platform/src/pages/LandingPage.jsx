@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Settle } from '@lucasmarkes/hairline/react';
 import LandingPageLoader from '../components/LandingPageLoader';
+import ReliefPalletFigure from '../components/ReliefPalletFigure';
+import HairlineFigure from '../components/HairlineFigure';
 import usePageTitle from '../hooks/usePageTitle';
 import { API_BASE } from '../config/api';
 
@@ -13,7 +16,7 @@ const AnimatedCounter = ({ target, duration = 2000 }) => {
     const animate = (currentTime) => {
       if (!startTime) startTime = currentTime;
       const progress = Math.min((currentTime - startTime) / duration, 1);
-      
+
       const easeProgress = 1 - Math.pow(1 - progress, 4);
       setCount(Math.floor(easeProgress * target));
 
@@ -21,7 +24,7 @@ const AnimatedCounter = ({ target, duration = 2000 }) => {
         requestAnimationFrame(animate);
       }
     };
-    
+
     requestAnimationFrame(animate);
   }, [target, duration]);
 
@@ -51,7 +54,7 @@ export default function LandingPage() {
       if (currentText.length < fullText.length) {
         currentText = fullText.substring(0, currentText.length + 1);
         setTypedText(currentText);
-        timer = setTimeout(type, 75); 
+        timer = setTimeout(type, 75);
       }
     };
 
@@ -134,7 +137,7 @@ export default function LandingPage() {
     if (token) {
       navigate(role === 'NGO' ? '/ngo-dashboard' : '/dashboard');
     } else {
-      navigate('/register/individual'); 
+      navigate('/register/individual');
     }
   };
 
@@ -156,7 +159,7 @@ export default function LandingPage() {
       {showSplash && <LandingPageLoader isExiting={isExitingSplash} />}
 
       {/* IMMERSIVE HERO SECTION */}
-      <section 
+      <section
         className="relative w-full h-screen min-h-[750px] flex flex-col bg-cover bg-center overflow-hidden"
         style={{ backgroundImage: `url('/hero1.jpeg')` }}
       >
@@ -180,7 +183,7 @@ export default function LandingPage() {
             {/* Marquee Ticker with Pause on Hover */}
             <div className="flex-1 overflow-hidden flex items-center">
               <div className="whitespace-nowrap animate-marquee flex items-center text-xs sm:text-sm font-medium tracking-wide">
-                <div 
+                <div
                   onClick={scrollToCampaigns}
                   className="mx-6 cursor-pointer inline-flex items-center gap-2 hover:text-red-100 transition-colors"
                 >
@@ -191,7 +194,7 @@ export default function LandingPage() {
                   <span className="font-bold underline decoration-white/70 hover:decoration-white">Respond Now →</span>
                 </div>
 
-                <div 
+                <div
                   onClick={scrollToCampaigns}
                   className="mx-6 cursor-pointer inline-flex items-center gap-2 hover:text-red-100 transition-colors"
                 >
@@ -203,7 +206,7 @@ export default function LandingPage() {
                 </div>
 
                 {/* Duplicated for seamless loop */}
-                <div 
+                <div
                   onClick={scrollToCampaigns}
                   className="mx-6 cursor-pointer inline-flex items-center gap-2 hover:text-red-100 transition-colors"
                 >
@@ -214,7 +217,7 @@ export default function LandingPage() {
                   <span className="font-bold underline decoration-white/70 hover:decoration-white">Respond Now →</span>
                 </div>
 
-                <div 
+                <div
                   onClick={scrollToCampaigns}
                   className="mx-6 cursor-pointer inline-flex items-center gap-2 hover:text-red-100 transition-colors"
                 >
@@ -231,17 +234,17 @@ export default function LandingPage() {
 
         {/* Content Container (Tagline & Inline Stats) */}
         <div className="relative z-10 w-full max-w-[1720px] mx-auto px-6 sm:px-10 lg:px-12 xl:px-16 flex-grow flex flex-col justify-center pb-32">
-          
+
           {/* Animated, Interactive Tagline */}
           <div className="min-h-[120px] md:min-h-[140px] flex items-end mb-6">
-            <h1 
-              style={{ color: '#ffffff' }} 
+            <h1
+              style={{ color: '#ffffff' }}
               className="text-4xl md:text-5xl lg:text-6xl font-extrabold text-white cursor-default max-w-3xl drop-shadow-md"
             >
               {typedText}
             </h1>
           </div>
-          
+
           {/* Inline Impact Metrics */}
           <div className="flex flex-wrap items-center gap-6 md:gap-10">
             <div>
@@ -250,18 +253,18 @@ export default function LandingPage() {
               </p>
               <p className="text-green-200 text-xs md:text-sm mt-1 uppercase tracking-wider font-semibold">Certified NGOs</p>
             </div>
-            
-            <div className="hidden md:block w-px h-12 bg-white/30"></div> 
-            
+
+            <div className="hidden md:block w-px h-12 bg-white/30"></div>
+
             <div>
               <p className="text-3xl md:text-4xl font-bold text-white drop-shadow">
                 <AnimatedCounter target={10000} duration={2500} />
               </p>
               <p className="text-green-200 text-xs md:text-sm mt-1 uppercase tracking-wider font-semibold">Items Donated</p>
             </div>
-            
-            <div className="hidden md:block w-px h-12 bg-white/30"></div> 
-            
+
+            <div className="hidden md:block w-px h-12 bg-white/30"></div>
+
             <div>
               <p className="text-3xl md:text-4xl font-bold text-white drop-shadow">
                 <AnimatedCounter target={5000} duration={2200} />
@@ -276,21 +279,18 @@ export default function LandingPage() {
       <section id="gateways" className="pt-8 pb-12 bg-white sm:pt-10 sm:pb-16 lg:pt-12 lg:pb-20">
         <div className="px-4 mx-auto max-w-7xl sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 mt-4 text-center sm:mt-6 sm:grid-cols-2 sm:gap-x-12 gap-y-12 md:gap-0">
-            
+
             {/* Volunteer & Donate Column */}
-            <div className="md:p-8 lg:p-14 flex flex-col items-center">
-              <img 
-                src="/png1.png" 
-                alt="Volunteer" 
-                loading="lazy"
-                className="h-20 w-20 mb-2 object-contain" 
-              />
-              <h3 className="mt-8 text-2xl font-bold text-gray-900">Volunteer & Donate</h3>
-              <p className="mt-5 text-base text-gray-600 max-w-sm">
+            <div className="md:p-8 lg:p-12 flex flex-col items-center">
+              <div className="w-72 sm:w-80 max-w-full mb-2">
+                <ReliefPalletFigure />
+              </div>
+              <h3 className="mt-3 text-2xl font-bold text-gray-900">Volunteer & Donate</h3>
+              <p className="mt-4 text-base text-gray-600 max-w-sm">
                 Make a direct impact. Join our community to donate physical goods, volunteer your time on-ground, or participate in workshops.
               </p>
-              <button 
-                onClick={() => navigate('/register/individual')} 
+              <button
+                onClick={() => navigate('/register/individual')}
                 className="mt-8 text-green-600 font-bold hover:text-green-700 hover:underline transition-colors flex items-center gap-1 cursor-pointer"
               >
                 Register as Individual <span aria-hidden="true">→</span>
@@ -298,19 +298,14 @@ export default function LandingPage() {
             </div>
 
             {/* Register NGO Column */}
-            <div className="md:p-8 lg:p-14 md:border-l md:border-gray-200 flex flex-col items-center">
-              <img 
-                src="/png2.png" 
-                alt="NGO" 
-                loading="lazy"
-                className="h-20 w-20 mb-2 object-contain" 
-              />
-              <h3 className="mt-8 text-2xl font-bold text-gray-900">Register NGO</h3>
+            <div className="md:p-8 lg:p-12 md:border-l md:border-gray-200 flex flex-col items-center">
+              <HairlineFigure component={Settle} className="w-72 sm:w-80 max-w-full mb-2" />
+              <h3 className="mt-3 text-2xl font-bold text-gray-900">Register NGO</h3>
               <p className="mt-5 text-base text-gray-600 max-w-sm">
                 Are you a certified NGO? Register your organization to post resource campaigns, organize workshops, and connect with volunteers.
               </p>
-              <button 
-                onClick={() => navigate('/register/ngo')} 
+              <button
+                onClick={() => navigate('/register/ngo')}
                 className="mt-8 text-green-600 font-bold hover:text-green-700 hover:underline transition-colors flex items-center gap-1 cursor-pointer"
               >
                 Register Organization <span aria-hidden="true">→</span>
@@ -352,7 +347,7 @@ export default function LandingPage() {
               {initiatives.map((item) => {
                 const isWorkshop = item.type === 'workshop';
                 return (
-                  <div 
+                  <div
                     key={item.id}
                     onClick={() => setSelectedItem(item)}
                     className="bg-white p-5 sm:p-6 shadow-sm hover:shadow-md flex flex-col justify-between rounded-[10px] transition-all cursor-pointer border border-[#0e632d]/15 hover:border-[#0e632d]/40 group min-h-[250px] text-gray-900"
@@ -372,7 +367,7 @@ export default function LandingPage() {
                       <h3 className="font-bold text-base md:text-lg text-gray-900 mb-1.5 leading-snug group-hover:text-[#0e632d] transition-colors line-clamp-2">
                         {item.title}
                       </h3>
-                      
+
                       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-gray-500 mb-3">
                         <span className="inline-flex items-center gap-1">
                           <svg className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -389,7 +384,7 @@ export default function LandingPage() {
                         {item.objective}
                       </p>
                     </div>
-                    
+
                     <div className="mt-auto pt-3.5 border-t border-gray-100">
                       {!isWorkshop && (
                         <>
@@ -398,15 +393,15 @@ export default function LandingPage() {
                             <span className="font-semibold text-gray-800">{item.target}</span>
                           </div>
                           <div className="w-full bg-gray-100 h-1.5 mb-3.5 rounded-full overflow-hidden">
-                            <div 
-                              className="h-full rounded-full bg-[#0e632d] transition-all duration-300" 
+                            <div
+                              className="h-full rounded-full bg-[#0e632d] transition-all duration-300"
                               style={{ width: `${item.progress}%` }}
                             ></div>
                           </div>
                         </>
                       )}
-                      
-                      <button 
+
+                      <button
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedItem(item);
@@ -424,7 +419,7 @@ export default function LandingPage() {
 
           {/* "More..." Button */}
           <div className="mt-6 flex justify-end">
-            <button 
+            <button
               onClick={() => {
                 const token = localStorage.getItem('token');
                 const role = localStorage.getItem('userRole');
@@ -433,7 +428,7 @@ export default function LandingPage() {
                 } else {
                   navigate('/register/individual');
                 }
-              }} 
+              }}
               style={{ color: '#ffffff' }}
               className="text-white hover:text-emerald-400 font-bold text-sm md:text-base transition-colors flex items-center gap-1 drop-shadow-md cursor-pointer"
             >
@@ -446,12 +441,12 @@ export default function LandingPage() {
 
       {/* DETAIL INFO MODAL (Clicking Action Leads to Register Page) */}
       {selectedItem && (
-        <div 
+        <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
           onClick={() => setSelectedItem(null)}
           data-lenis-prevent
         >
-          <div 
+          <div
             className="bg-white max-w-lg w-full p-6 shadow-xl relative border border-gray-200 rounded-[10px] text-left max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
             data-lenis-prevent
@@ -460,7 +455,7 @@ export default function LandingPage() {
               <span className="text-xs font-semibold px-2.5 py-1 uppercase tracking-wider rounded bg-[#eaf6ee] text-[#0e632d] border border-[#b8e2c5]/70">
                 {selectedItem.disaster}
               </span>
-              <button 
+              <button
                 onClick={() => setSelectedItem(null)}
                 className="text-gray-400 hover:text-gray-700 p-1 text-lg font-bold cursor-pointer"
                 aria-label="Close modal"

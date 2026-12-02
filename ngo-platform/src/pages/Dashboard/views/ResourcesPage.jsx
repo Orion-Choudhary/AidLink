@@ -1,5 +1,5 @@
 import React from 'react';
-import Icon from '../../../components/Dashboard/Icons';
+import ReliefPalletFigure from '../../../components/ReliefPalletFigure';
 
 export default function ResourcesPage({ campaigns, onNavCampaign }) {
   const list = campaigns.flatMap(c => c.resources.map(r => ({ ...r, campaignId: c.id, campaignName: c.name })));
@@ -12,7 +12,16 @@ export default function ResourcesPage({ campaigns, onNavCampaign }) {
           <div className="page-sub">Relief materials and equipment allocated and deployed across campaigns.</div>
         </div>
       </div>
-      <div className="table-wrap">
+      {list.length === 0 ? (
+        <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '36px 20px' }}>
+          <div style={{ width: '210px', maxWidth: '100%', marginBottom: '10px' }}>
+            <ReliefPalletFigure showReadout />
+          </div>
+          <div className="empty-title">No resources allocated yet</div>
+          <div className="empty-sub">Allocate relief supplies inside an active campaign to track inventory and deployment ratios.</div>
+        </div>
+      ) : (
+        <div className="table-wrap">
         <table>
           <thead>
             <tr><th>Resource</th><th>Campaign</th><th>Source</th><th>Allocated</th><th>Deployed</th><th>Utilisation</th></tr>
@@ -42,6 +51,7 @@ export default function ResourcesPage({ campaigns, onNavCampaign }) {
           </tbody>
         </table>
       </div>
+      )}
     </div>
   );
 }

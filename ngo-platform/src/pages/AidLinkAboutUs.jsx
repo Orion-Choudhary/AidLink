@@ -13,6 +13,8 @@ import {
   Compass,
   HeartHandshake,
 } from "lucide-react";
+import { Relay } from "@lucasmarkes/hairline/react";
+import HairlineFigure from "../components/HairlineFigure";
 import usePageTitle from "../hooks/usePageTitle";
 
 /* ---------- Tailwind-Native Scroll-Reveal Wrapper ---------- */
@@ -137,18 +139,29 @@ export default function AboutUs() {
       <section className="pt-24 pb-16 bg-gradient-to-b from-green-50 to-white overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <Reveal>
-            <span className="inline-block py-1 px-3 rounded-full bg-green-100 text-green-700 text-sm font-bold tracking-wider uppercase mb-6">
-              About AidLink
-            </span>
-            <h1 className="text-4xl md:text-5xl lg:text-6xl font-extrabold text-gray-900 max-w-4xl leading-tight">
-              Making disaster relief more transparent, accountable, and connected.
-            </h1>
-            <p className="mt-6 text-lg md:text-xl text-gray-600 max-w-2xl leading-relaxed">
-              AidLink is an evidence-linked accountability and coordination
-              platform. It brings what an organization intends to do,
-              mobilizes, carries out, documents, and reports into one
-              structured, connected record.
-            </p>
+            <div className="grid lg:grid-cols-[1.35fr_0.65fr] gap-10 items-center">
+              <div>
+                <span className="inline-block py-1 px-3 rounded-full bg-green-100 text-green-700 text-sm font-bold tracking-wider uppercase mb-6">
+                  About AidLink
+                </span>
+                <h1 className="text-4xl md:text-5xl lg:text-6xl font-extrabold text-gray-900 max-w-4xl leading-tight">
+                  Making disaster relief more transparent, accountable, and connected.
+                </h1>
+                <p className="mt-6 text-lg md:text-xl text-gray-600 max-w-2xl leading-relaxed">
+                  AidLink is an evidence-linked accountability and coordination
+                  platform. It brings what an organization intends to do,
+                  mobilizes, carries out, documents, and reports into one
+                  structured, connected record.
+                </p>
+              </div>
+              <div className="hidden lg:flex justify-center">
+                <HairlineFigure
+                  component={Relay}
+                  className="w-72 max-w-full"
+                  plateColor="#f5fbf7"
+                />
+              </div>
+            </div>
             
             <div className="mt-10 flex flex-wrap items-center gap-3 text-sm font-bold text-green-700 uppercase tracking-wide">
               <span className="px-5 py-2 border-2 border-green-100 rounded-full bg-white shadow-sm">Intent</span>

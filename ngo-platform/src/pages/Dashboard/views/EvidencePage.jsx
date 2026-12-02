@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import { Lockers } from '@lucasmarkes/hairline/react';
 import Icon from '../../../components/Dashboard/Icons';
+import HairlineFigure from '../../../components/HairlineFigure';
 import { fmtDate } from '../../../data/mockData';
 
 export default function EvidencePage({ campaigns, onNavCampaign }) {
@@ -33,9 +35,10 @@ export default function EvidencePage({ campaigns, onNavCampaign }) {
       </div>
 
       {list.length === 0 ? (
-        <div className="empty">
+        <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '36px 20px' }}>
+          <HairlineFigure component={Lockers} showReadout className="w-44 max-w-full mx-auto mb-2" />
           <div className="empty-title">No evidence found</div>
-          <div className="empty-sub">Try a different search term.</div>
+          <div className="empty-sub">Upload receipts or field photos inside a campaign, or try another search term.</div>
         </div>
       ) : (
         <div className="table-wrap">
