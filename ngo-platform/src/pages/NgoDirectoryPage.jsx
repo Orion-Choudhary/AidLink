@@ -600,7 +600,31 @@ export default function NgoDirectoryPage() {
 
 // Modal for in-depth profile & financial transparency exploration
 function NgoDirectoryDetailModal({ ngo, onClose, onOfferService }) {
+  const [registeredWsIds, setRegisteredWsIds] = useState([]);
+  const [wsCounts, setWsCounts] = useState({});
+  const [busyWsId, setBusyWsId] = useState(null);
+
   if (!ngo) return null;
+
+  const handleRegisterWorkshop = async (w) => {
+    if (busyWsId === w.id || registeredWsIds.includes(w.id)) return;
+    setBusyWsId(w.id);
+    try {
+      const res = await fetch(`${API_BASE}/api/workshops/${w.id}/register`, {
+        method: 'POST',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const newCount = data.workshop?.registered_count ?? (w.registeredCount || 0) + 1;
+        setWsCounts((prev) => ({ ...prev, [w.id]: newCount }));
+        setRegisteredWsIds((prev) => [...prev, w.id]);
+      }
+    } catch (_) {
+      // ignore transient error
+    } finally {
+      setBusyWsId(null);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
@@ -818,19 +842,32 @@ function NgoDirectoryDetailModal({ ngo, onClose, onOfferService }) {
                     </p>
                     <div className="flex items-center justify-between pt-2 border-t border-gray-200 text-[11px]">
                       <span className="text-gray-500">
-                        Capacity: {w.registeredCount || 0} / {w.targetCapacity || 50}
+                        Capacity: {wsCounts[w.id] ?? w.registeredCount ?? 0} / {w.targetCapacity || 50}
                       </span>
                       {w.formUrl ? (
                         <a
                           href={w.formUrl}
                           target="_blank"
                           rel="noreferrer"
+                          onClick={() => handleRegisterWorkshop(w)}
                           className="text-green-700 font-semibold hover:underline inline-flex items-center gap-1"
                         >
                           Register Link <ExternalLink className="w-3 h-3" />
                         </a>
+                      ) : registeredWsIds.includes(w.id) ? (
+                        <span className="text-green-700 font-semibold">Registered ✓</span>
                       ) : (
-                        <span className="text-gray-400 italic">Registration on spot</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRegisterWorkshop(w)}
+                          disabled={
+                            busyWsId === w.id ||
+                            (wsCounts[w.id] ?? w.registeredCount ?? 0) >= (w.targetCapacity || 50)
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-green-600 hover:bg-green-700 text-white font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          {busyWsId === w.id ? 'Booking...' : 'Register Seat'}
+                        </button>
                       )}
                     </div>
                   </div>

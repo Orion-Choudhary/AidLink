@@ -200,6 +200,8 @@ export default function SupporterDashboard() {
   const [selectedWorkshop, setSelectedWorkshop] = useState(null);
   const [campaigns, setCampaigns] = useState([]);
   const [workshopsList, setWorkshopsList] = useState([]);
+  const [registeredWorkshopIds, setRegisteredWorkshopIds] = useState([]);
+  const [registeringWorkshopId, setRegisteringWorkshopId] = useState(null);
   const [volunteeringList, setVolunteeringList] = useState([]);
   const [donationsList, setDonationsList] = useState([]);
   const [ngosList, setNgosList] = useState([]);
@@ -496,6 +498,38 @@ export default function SupporterDashboard() {
   };
 
 
+
+  const handleRegisterWorkshop = async (ws) => {
+    if (!ws || registeringWorkshopId === ws.id) return;
+    setRegisteringWorkshopId(ws.id);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API_BASE}/workshops/${ws.id}/register`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Unable to register.");
+      const updatedWs = data.workshop || ws;
+      setWorkshopsList((prev) =>
+        prev.map((item) => (item.id === ws.id ? { ...item, ...updatedWs } : item))
+      );
+      setSelectedWorkshop((prev) =>
+        prev && prev.id === ws.id ? { ...prev, ...updatedWs } : prev
+      );
+      setRegisteredWorkshopIds((prev) =>
+        prev.includes(ws.id) ? prev : [...prev, ws.id]
+      );
+      showToast(`Registered for ${ws.title}!`);
+      if (ws.form_url && ws.form_url.trim().startsWith("http")) {
+        window.open(ws.form_url.trim(), "_blank", "noopener,noreferrer");
+      }
+    } catch (err) {
+      showToast(err.message || "Registration failed.");
+    } finally {
+      setRegisteringWorkshopId(null);
+    }
+  };
 
   // Filtered campaigns for discovery
   const filteredCampaigns = campaigns.filter((c) => {
@@ -994,6 +1028,9 @@ export default function SupporterDashboard() {
                               <span className="truncate">{ws.location}</span>
                             </div>
                           )}
+                          <div className="text-[11px] text-slate-500 font-medium">
+                            Seats: {ws.registered_count || 0} / {ws.target_capacity || 50}
+                          </div>
                         </div>
                       </div>
 
@@ -1008,17 +1045,21 @@ export default function SupporterDashboard() {
                           View Details
                         </button>
                         <button
-                          onClick={() => {
-                            if (ws.form_url && ws.form_url.trim().startsWith("http")) {
-                              window.open(ws.form_url.trim(), "_blank");
-                            } else {
-                              setSelectedWorkshop(ws);
-                              setActiveModal("workshop-info");
-                            }
-                          }}
-                          className="flex-1 py-2 text-xs md:text-sm font-semibold rounded-lg bg-[#0e632d] hover:bg-[#0a4d23] text-white transition-colors text-center shadow-xs cursor-pointer"
+                          disabled={
+                            registeringWorkshopId === ws.id ||
+                            registeredWorkshopIds.includes(ws.id) ||
+                            (ws.registered_count || 0) >= (ws.target_capacity || 50)
+                          }
+                          onClick={() => handleRegisterWorkshop(ws)}
+                          className="flex-1 py-2 text-xs md:text-sm font-semibold rounded-lg bg-[#0e632d] hover:bg-[#0a4d23] text-white transition-colors text-center shadow-xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                         >
-                          Register
+                          {registeredWorkshopIds.includes(ws.id)
+                            ? "Registered ✓"
+                            : (ws.registered_count || 0) >= (ws.target_capacity || 50)
+                              ? "Full"
+                              : registeringWorkshopId === ws.id
+                                ? "Registering..."
+                                : "Register"}
                         </button>
                       </div>
                     </div>
@@ -1841,22 +1882,37 @@ export default function SupporterDashboard() {
                 Close
               </button>
               {selectedWorkshop.form_url && selectedWorkshop.form_url.trim().startsWith("http") ? (
-                <a
-                  href={selectedWorkshop.form_url.trim()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold rounded-lg bg-[#0e632d] hover:bg-[#0a4d23] text-white shadow-xs transition-colors cursor-pointer"
+                <button
+                  type="button"
+                  onClick={() => handleRegisterWorkshop(selectedWorkshop)}
+                  disabled={registeringWorkshopId === selectedWorkshop.id}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold rounded-lg bg-[#0e632d] hover:bg-[#0a4d23] text-white shadow-xs transition-colors cursor-pointer disabled:opacity-60"
                 >
-                  <span>Register for Workshop</span>
+                  <span>
+                    {registeredWorkshopIds.includes(selectedWorkshop.id)
+                      ? "Registered ✓"
+                      : "Register for Workshop"}
+                  </span>
                   <ExternalLink size={14} />
-                </a>
+                </button>
               ) : (
                 <button
                   type="button"
-                  disabled
-                  className="px-5 py-2 text-sm font-medium rounded-lg bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200"
+                  disabled={
+                    registeringWorkshopId === selectedWorkshop.id ||
+                    registeredWorkshopIds.includes(selectedWorkshop.id) ||
+                    (selectedWorkshop.registered_count || 0) >= (selectedWorkshop.target_capacity || 50)
+                  }
+                  onClick={() => handleRegisterWorkshop(selectedWorkshop)}
+                  className="px-5 py-2 text-sm font-semibold rounded-lg bg-[#0e632d] hover:bg-[#0a4d23] text-white shadow-xs transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  Registration Link Pending
+                  {registeredWorkshopIds.includes(selectedWorkshop.id)
+                    ? "Registered ✓"
+                    : (selectedWorkshop.registered_count || 0) >= (selectedWorkshop.target_capacity || 50)
+                      ? "Workshop Full"
+                      : registeringWorkshopId === selectedWorkshop.id
+                        ? "Registering..."
+                        : "Register for Workshop"}
                 </button>
               )}
             </div>

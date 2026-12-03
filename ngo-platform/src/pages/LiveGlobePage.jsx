@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import Globe from 'globe.gl';
+import * as THREE from 'three';
 import {
   ArrowLeft,
   Building2,
@@ -40,6 +41,35 @@ const EARTH_TEXTURES = {
   },
 };
 
+// Shared Three.js geometries for GPU InstancedMesh rendering (2 total draw calls!)
+const GLOBE_RADIUS = 100;
+const NGO_DIAMOND_GEOMETRY = new THREE.OctahedronGeometry(0.75, 0);
+const EVENT_BEACON_GEOMETRY = new THREE.SphereGeometry(0.45, 8, 8);
+const SHARED_INSTANCED_MATERIAL = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+
+function polar2Cartesian(lat, lng, relAltitude = 0) {
+  const phi = ((90 - lat) * Math.PI) / 180;
+  const theta = ((90 - lng) * Math.PI) / 180;
+  const r = GLOBE_RADIUS * (1 + relAltitude);
+  const phiSin = Math.sin(phi);
+  return {
+    x: r * phiSin * Math.cos(theta),
+    y: r * Math.cos(phi),
+    z: r * phiSin * Math.sin(theta),
+  };
+}
+
+function downsampleRing(ring = [], maxPts = 28) {
+  if (ring.length <= maxPts) return ring;
+  const step = ring.length / maxPts;
+  const sampled = [];
+  for (let i = 0; i < maxPts; i++) {
+    sampled.push(ring[Math.floor(i * step)]);
+  }
+  sampled.push(sampled[0]);
+  return sampled;
+}
+
 function formatTimeAgo(iso) {
   if (!iso) return 'Live';
   const d = new Date(iso);
@@ -64,6 +94,11 @@ export default function LiveGlobePage() {
   usePageTitle('Live Global Calamity Globe');
   const containerRef = useRef(null);
   const globeRef = useRef(null);
+  const ngoMeshRef = useRef(null);
+  const eventMeshRef = useRef(null);
+  const ngoDataRef = useRef([]);
+  const eventDataRef = useRef([]);
+  const [hoverTip, setHoverTip] = useState(null); // { item, x, y }
 
   const [events, setEvents] = useState([]);
   const [sources, setSources] = useState(null);
@@ -146,7 +181,7 @@ export default function LiveGlobePage() {
         if (meta.updatedAt) setUpdatedAt(meta.updatedAt);
         if (meta.sources) setSources(meta.sources);
         setStreamStatus('live');
-      } catch (_) {}
+      } catch (_) { }
     });
 
     es.addEventListener('heartbeat', (e) => {
@@ -155,7 +190,7 @@ export default function LiveGlobePage() {
         if (meta.updatedAt) setUpdatedAt(meta.updatedAt);
         if (meta.sources) setSources(meta.sources);
         setStreamStatus('live');
-      } catch (_) {}
+      } catch (_) { }
     });
 
     es.addEventListener('delta', (e) => {
@@ -177,7 +212,7 @@ export default function LiveGlobePage() {
           setTimeout(() => setFreshBursts([]), 6500);
           setTimeout(() => setArrivalNotice(null), 6500);
         }
-      } catch (_) {}
+      } catch (_) { }
     });
 
     es.onerror = () => setStreamStatus('offline');
@@ -226,15 +261,31 @@ export default function LiveGlobePage() {
       }));
   }, [events, layers, categoryFilter]);
 
-  // High/critical events + newly arrived SSE deltas get sonar rings
+  // High/critical events + newly arrived SSE deltas get sonar rings (capped at 12 for 60fps)
   const pulseRings = useMemo(() => {
     const base = visibleEvents.filter(
       (ev) => ev.severity === 'critical' || ev.severity === 'high' || (ev.magnitude && ev.magnitude >= 4.8)
     );
     const seen = new Set(base.map((b) => b.id));
     const extras = freshBursts.filter((b) => !seen.has(b.id));
-    return [...extras, ...base].slice(0, 70);
+    return [...extras, ...base].slice(0, 12);
   }, [visibleEvents, freshBursts]);
+
+  // Spatially thin overlapping city markers on the 3D globe (max 2 per ~1.5° cell)
+  // while keeping all 494+ organizations searchable in the left panel
+  const globeNgos = useMemo(() => {
+    const cellCounts = new Map();
+    const out = [];
+    for (const org of visibleNgos) {
+      const cell = `${Math.round(org.lat / 1.5)}:${Math.round(org.lng / 1.5)}`;
+      const count = cellCounts.get(cell) || 0;
+      if (count < 2 || selectedNgo?.id === org.id) {
+        out.push(org);
+        cellCounts.set(cell, count + 1);
+      }
+    }
+    return out;
+  }, [visibleNgos, selectedNgo]);
 
   // Multi-point storm progression paths (from NASA EONET)
   const stormPaths = useMemo(() => {
@@ -249,114 +300,96 @@ export default function LiveGlobePage() {
       }));
   }, [visibleEvents, layers.tracks]);
 
-  // Severe weather polygon footprints (from US NWS)
+  function signedRingArea(ring = []) {
+    let sum = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const [x0, y0] = ring[i];
+      const [x1, y1] = ring[(i + 1) % ring.length];
+      sum += x0 * y1 - x1 * y0;
+    }
+    return sum / 2;
+  }
+
+  function isBoundedRing(ring = []) {
+    if (ring.length < 3) return false;
+    let minLng = Infinity, maxLng = -Infinity, minLat = Infinity, maxLat = -Infinity;
+    for (const [lng, lat] of ring) {
+      if (lng < minLng) minLng = lng;
+      if (lng > maxLng) maxLng = lng;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+    }
+    return maxLng - minLng < 30 && maxLat - minLat < 30;
+  }
+
+  function normalizePolygonGeometry(geom) {
+    if (!geom || !geom.coordinates) return null;
+    if (geom.type === 'Polygon') {
+      const outer = geom.coordinates[0];
+      if (!isBoundedRing(outer)) return null;
+      // three-globe / d3-geo expects clockwise outer rings (negative signed area)
+      const fixed = geom.coordinates.map((ring, idx) => {
+        const simplified = downsampleRing(ring, 28);
+        const area = signedRingArea(simplified);
+        if (idx === 0) return area > 0 ? [...simplified].reverse() : simplified;
+        return area < 0 ? [...simplified].reverse() : simplified;
+      });
+      return { ...geom, coordinates: fixed };
+    }
+    if (geom.type === 'MultiPolygon') {
+      const validPolys = geom.coordinates
+        .filter((poly) => isBoundedRing(poly[0]))
+        .map((poly) =>
+          poly.map((ring, idx) => {
+            const simplified = downsampleRing(ring, 28);
+            const area = signedRingArea(simplified);
+            if (idx === 0) return area > 0 ? [...simplified].reverse() : simplified;
+            return area < 0 ? [...simplified].reverse() : simplified;
+          })
+        );
+      if (validPolys.length === 0) return null;
+      return { ...geom, coordinates: validPolys };
+    }
+    return null;
+  }
+
+  // Severe weather polygon footprints (from US NWS, normalized for three-globe winding)
   const alertPolygons = useMemo(() => {
     if (!layers.tracks) return [];
-    return visibleEvents
-      .filter((ev) => ev.polygon && ev.polygon.coordinates)
-      .map((ev) => ({
+    const out = [];
+    for (const ev of visibleEvents) {
+      if (!ev.polygon || !ev.polygon.coordinates) continue;
+      const normalized = normalizePolygonGeometry(ev.polygon);
+      if (!normalized) continue;
+      out.push({
         id: ev.id,
-        geometry: ev.polygon,
+        geometry: normalized,
         color: ev.color || '#38BDF8',
         event: ev,
-      }));
+      });
+    }
+    return out;
   }, [visibleEvents, layers.tracks]);
 
-  // Initialize Globe.GL WebGL scene once
+  // Initialize Globe.GL WebGL scene once (using GPU InstancedMesh layers for locked 60fps)
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
+    // Pause global Lenis RAF loop so it doesn't compete with WebGL globe spinning
+    window.__lenis?.stop();
+
     const tex = EARTH_TEXTURES.night;
     const globe = Globe()(el)
       .globeImageUrl(tex.globe)
-      .bumpImageUrl(tex.bump)
       .backgroundImageUrl(tex.sky)
       .showAtmosphere(true)
       .atmosphereColor(tex.atmosphere)
-      .atmosphereAltitude(0.16)
+      .atmosphereAltitude(0.1)
+      .enablePointerInteraction(false)
       .width(el.clientWidth)
       .height(el.clientHeight)
-      // 1. Flush surface beacon dots for calamities (details on hover only)
-      .pointLat('lat')
-      .pointLng('lng')
-      .pointColor('color')
-      .pointAltitude(0.004)
-      .pointRadius((d) => {
-        const base = d.severity === 'critical' ? 0.44 : d.severity === 'high' ? 0.34 : 0.24;
-        return base * (d.ageFactor || 1);
-      })
-      .pointLabel(
-        (d) => `
-          <div style="background:rgba(255,255,255,0.97);border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;color:#0F172A;font-family:Inter,sans-serif;max-width:280px;box-shadow:0 12px 28px rgba(15,23,42,0.22);backdrop-filter:blur(8px);">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
-              <span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:${d.color};">${d.category}</span>
-              <span style="font-size:10px;color:#64748B;font-family:monospace;">${formatTimeAgo(d.timestamp)}</span>
-            </div>
-            <div style="font-size:13px;font-weight:600;line-height:1.35;color:#0F172A;">${d.title}</div>
-            <div style="font-size:11.5px;color:#475569;margin-top:3px;">${d.location}</div>
-            <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:6px;padding-top:6px;border-top:1px solid #E2E8F0;font-size:11px;color:#64748B;">
-              <span>Coords: <b style="color:#0F172A;">${d.lat.toFixed(2)}°, ${d.lng.toFixed(2)}°</b></span>
-              ${d.magnitude != null ? `<span>Intensity: <b style="color:#0F172A;">${d.magnitude}${d.magnitudeUnit ? ' ' + d.magnitudeUnit : ''}</b></span>` : ''}
-              ${d.depthKm != null ? `<span>Depth: <b style="color:#0F172A;">${d.depthKm.toFixed(1)} km</b></span>` : ''}
-            </div>
-          </div>
-        `
-      )
-      .onPointClick((d) => {
-        setSelectedEvent(d);
-        setSelectedNgo(null);
-        setAutoRotate(false);
-        globe.pointOfView({ lat: d.lat, lng: d.lng, altitude: 0.9 }, 1100);
-      })
-      // 1b. Distinct Emerald Diamond HTML/SVG markers for Global NGOs & Foundations
-      .htmlLat('lat')
-      .htmlLng('lng')
-      .htmlAltitude(0.014)
-      .htmlElement((d) => {
-        const wrapper = document.createElement('div');
-        wrapper.style.position = 'relative';
-        wrapper.style.width = '14px';
-        wrapper.style.height = '14px';
-        wrapper.style.transform = 'translate(-50%, -50%)';
-        wrapper.style.cursor = 'pointer';
-        wrapper.style.pointerEvents = 'auto';
-
-        wrapper.innerHTML = `
-          <svg width="14" height="14" viewBox="0 0 16 16" style="display:block;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.45));transition:transform 0.15s ease;">
-            <path d="M8 1 L15 8 L8 15 L1 8 Z" fill="${d.color}" stroke="#FFFFFF" stroke-width="1.6" />
-            <circle cx="8" cy="8" r="2" fill="#FFFFFF" />
-          </svg>
-          <div data-tip style="display:none;position:absolute;bottom:20px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,0.97);border:1px solid #E2E8F0;border-radius:10px;padding:9px 11px;color:#0F172A;font-family:Inter,sans-serif;width:230px;box-shadow:0 12px 28px rgba(15,23,42,0.22);backdrop-filter:blur(8px);pointer-events:none;z-index:50;">
-            <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:${d.color};margin-bottom:3px;">${d.kind}</div>
-            <div style="font-size:12.5px;font-weight:600;line-height:1.3;color:#0F172A;">${d.name}</div>
-            <div style="font-size:11px;color:#475569;margin-top:2px;">HQ: ${d.hq}</div>
-          </div>
-        `;
-
-        const svg = wrapper.querySelector('svg');
-        const tip = wrapper.querySelector('[data-tip]');
-        wrapper.onmouseenter = () => {
-          if (svg) svg.style.transform = 'scale(1.35)';
-          if (tip) tip.style.display = 'block';
-          wrapper.style.zIndex = '40';
-        };
-        wrapper.onmouseleave = () => {
-          if (svg) svg.style.transform = 'scale(1)';
-          if (tip) tip.style.display = 'none';
-          wrapper.style.zIndex = 'auto';
-        };
-        wrapper.onclick = (e) => {
-          e.stopPropagation();
-          setSelectedNgo(d);
-          setSelectedEvent(null);
-          setAutoRotate(false);
-          globe.pointOfView({ lat: d.lat, lng: d.lng, altitude: 0.9 }, 1100);
-        };
-
-        return wrapper;
-      })
-      // 2. Delicate surface sonar rings
+      // Delicate surface sonar rings (capped at 12)
       .ringLat('lat')
       .ringLng('lng')
       .ringAltitude(0.008)
@@ -365,40 +398,132 @@ export default function LiveGlobePage() {
         const r = parseInt(hex.slice(1, 3), 16);
         const g = parseInt(hex.slice(3, 5), 16);
         const b = parseInt(hex.slice(5, 7), 16);
-        return `rgba(${r},${g},${b},${Math.max(0, (1 - t) * 0.75).toFixed(2)})`;
+        return `rgba(${r},${g},${b},${Math.max(0, (1 - t) * 0.7).toFixed(2)})`;
       })
-      .ringMaxRadius((d) => (d.severity === 'critical' ? 3.4 : 2.1))
+      .ringMaxRadius((d) => (d.severity === 'critical' ? 3.2 : 2.0))
       .ringPropagationSpeed((d) => (d.severity === 'critical' ? 1.8 : 1.2))
-      .ringRepeatPeriod((d) => (d.severity === 'critical' ? 1300 : 2100))
-      // 3. NASA EONET storm & wildfire progression paths
+      .ringRepeatPeriod((d) => (d.severity === 'critical' ? 1400 : 2200))
+      // NASA EONET storm & wildfire progression paths
       .pathPoints('coords')
       .pathPointLat((p) => p[0])
       .pathPointLng((p) => p[1])
       .pathPointAlt(0.006)
       .pathColor((d) => d.color)
-      .pathStroke(1.6)
+      .pathStroke(1.5)
       .pathDashLength(0.25)
       .pathDashGap(0.12)
       .pathDashAnimateTime(3500)
-      .pathLabel((d) => d.title)
-      // 4. Severe weather alert polygons flush on surface
+      // Simplified NWS storm alert polygons (clockwise winding)
       .polygonGeoJsonGeometry('geometry')
-      .polygonAltitude(0.003)
-      .polygonCapColor((d) => `${d.color}44`)
+      .polygonAltitude(0.002)
+      .polygonCapColor((d) => `${d.color}38`)
       .polygonSideColor(() => 'rgba(0,0,0,0)')
-      .polygonStrokeColor((d) => d.color)
-      .onPolygonClick((d) => {
-        if (d.event) {
-          setSelectedEvent(d.event);
-          setAutoRotate(false);
-          globe.pointOfView({ lat: d.event.lat, lng: d.event.lng, altitude: 0.9 }, 1100);
-        }
-      });
+      .polygonStrokeColor((d) => d.color);
 
     globe.pointOfView(GLOBAL_POV, 0);
-    globe.controls().enableDamping = true;
-    globe.controls().dampingFactor = 0.08;
+    const controls = globe.controls();
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    globe.renderer()?.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+
+    // Add 2 GPU InstancedMeshes directly to scene (1 draw call for all NGOs + 1 for all Calamities)
+    const scene = globe.scene();
+    const ngoMesh = new THREE.InstancedMesh(NGO_DIAMOND_GEOMETRY, SHARED_INSTANCED_MATERIAL, 600);
+    ngoMesh.count = 0;
+    ngoMesh.frustumCulled = false;
+    scene.add(ngoMesh);
+    ngoMeshRef.current = ngoMesh;
+
+    const eventMesh = new THREE.InstancedMesh(EVENT_BEACON_GEOMETRY, SHARED_INSTANCED_MATERIAL, 600);
+    eventMesh.count = 0;
+    eventMesh.frustumCulled = false;
+    scene.add(eventMesh);
+    eventMeshRef.current = eventMesh;
+
     globeRef.current = globe;
+
+    // Lightweight 2-object Raycaster (throttled & paused while spinning/dragging)
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    let isDragging = false;
+    let downX = 0;
+    let downY = 0;
+    let lastHoverCheck = 0;
+
+    const onControlStart = () => {
+      isDragging = true;
+      setHoverTip(null);
+    };
+    const onControlEnd = () => {
+      isDragging = false;
+    };
+    controls.addEventListener('start', onControlStart);
+    controls.addEventListener('end', onControlEnd);
+
+    const pickTarget = (clientX, clientY) => {
+      const rect = el.getBoundingClientRect();
+      ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(ndc, globe.camera());
+
+      const targets = [];
+      if (ngoMesh.count > 0) targets.push(ngoMesh);
+      if (eventMesh.count > 0) targets.push(eventMesh);
+      if (targets.length === 0) return null;
+
+      const hits = raycaster.intersectObjects(targets, false);
+      if (hits.length === 0) return null;
+      const hit = hits[0];
+      if (hit.object === ngoMesh && hit.instanceId != null) {
+        return { kind: 'ngo', data: ngoDataRef.current[hit.instanceId] };
+      }
+      if (hit.object === eventMesh && hit.instanceId != null) {
+        return { kind: 'event', data: eventDataRef.current[hit.instanceId] };
+      }
+      return null;
+    };
+
+    const onPointerMove = (e) => {
+      if (isDragging) return;
+      const now = performance.now();
+      if (now - lastHoverCheck < 50) return;
+      lastHoverCheck = now;
+
+      const hit = pickTarget(e.clientX, e.clientY);
+      if (hit?.data) {
+        el.style.cursor = 'pointer';
+        setHoverTip({ kind: hit.kind, item: hit.data, x: e.clientX, y: e.clientY });
+      } else {
+        el.style.cursor = 'grab';
+        setHoverTip(null);
+      }
+    };
+
+    const onPointerDown = (e) => {
+      downX = e.clientX;
+      downY = e.clientY;
+    };
+
+    const onPointerUp = (e) => {
+      const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+      if (dist > 5) return; // drag ended, not a click
+      const hit = pickTarget(e.clientX, e.clientY);
+      if (!hit?.data) return;
+
+      if (hit.kind === 'ngo') {
+        setSelectedNgo(hit.data);
+        setSelectedEvent(null);
+      } else {
+        setSelectedEvent(hit.data);
+        setSelectedNgo(null);
+      }
+      setAutoRotate(false);
+      globe.pointOfView({ lat: hit.data.lat, lng: hit.data.lng, altitude: 0.9 }, 900);
+    };
+
+    el.addEventListener('pointermove', onPointerMove, { passive: true });
+    el.addEventListener('pointerdown', onPointerDown, { passive: true });
+    el.addEventListener('pointerup', onPointerUp, { passive: true });
 
     const handleResize = () => {
       if (containerRef.current && globeRef.current) {
@@ -411,6 +536,16 @@ export default function LiveGlobePage() {
 
     return () => {
       window.removeEventListener('resize', handleResize);
+      controls.removeEventListener('start', onControlStart);
+      controls.removeEventListener('end', onControlEnd);
+      el.removeEventListener('pointermove', onPointerMove);
+      el.removeEventListener('pointerdown', onPointerDown);
+      el.removeEventListener('pointerup', onPointerUp);
+      scene.remove(ngoMesh);
+      scene.remove(eventMesh);
+      ngoMesh.dispose();
+      eventMesh.dispose();
+      window.__lenis?.start();
       globe._destructor?.();
       globeRef.current = null;
     };
@@ -432,18 +567,61 @@ export default function LiveGlobePage() {
     globe.controls().autoRotateSpeed = 0.4;
   }, [autoRotate]);
 
-  // Sync flush beacons, sonar rings, paths & polygons
+  // Update GPU InstancedMeshes + rings/paths/polygons
   useEffect(() => {
     const globe = globeRef.current;
-    if (!globe) return;
+    const ngoMesh = ngoMeshRef.current;
+    const eventMesh = eventMeshRef.current;
+    if (!globe || !ngoMesh || !eventMesh) return;
 
-    globe.pointsData(visibleEvents);
-    globe.htmlElementsData(visibleNgos);
+    const dummy = new THREE.Object3D();
+    const tmpColor = new THREE.Color();
+
+    // Update NGO Diamonds InstancedMesh
+    const ngosToDraw = globeNgos.slice(0, 600);
+    ngoDataRef.current = ngosToDraw;
+    ngoMesh.count = ngosToDraw.length;
+    for (let i = 0; i < ngosToDraw.length; i++) {
+      const org = ngosToDraw[i];
+      const pos = polar2Cartesian(org.lat, org.lng, 0.015);
+      dummy.position.set(pos.x, pos.y, pos.z);
+      dummy.lookAt(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      ngoMesh.setMatrixAt(i, dummy.matrix);
+      tmpColor.set(org.color || '#0E632D');
+      ngoMesh.setColorAt(i, tmpColor);
+    }
+    ngoMesh.instanceMatrix.needsUpdate = true;
+    if (ngoMesh.instanceColor) ngoMesh.instanceColor.needsUpdate = true;
+    ngoMesh.computeBoundingSphere();
+
+    // Update Calamity Beacons InstancedMesh
+    const eventsToDraw = visibleEvents.slice(0, 600);
+    eventDataRef.current = eventsToDraw;
+    eventMesh.count = eventsToDraw.length;
+    for (let i = 0; i < eventsToDraw.length; i++) {
+      const ev = eventsToDraw[i];
+      const pos = polar2Cartesian(ev.lat, ev.lng, 0.005);
+      const s =
+        (ev.severity === 'critical' ? 1.45 : ev.severity === 'high' ? 1.15 : 0.85) *
+        (ev.ageFactor || 1);
+      dummy.position.set(pos.x, pos.y, pos.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(s);
+      dummy.updateMatrix();
+      eventMesh.setMatrixAt(i, dummy.matrix);
+      tmpColor.set(ev.color || '#F59E0B');
+      eventMesh.setColorAt(i, tmpColor);
+    }
+    eventMesh.instanceMatrix.needsUpdate = true;
+    if (eventMesh.instanceColor) eventMesh.instanceColor.needsUpdate = true;
+    eventMesh.computeBoundingSphere();
+
     globe.ringsData(layers.sonar ? pulseRings : []);
     globe.pathsData(stormPaths);
     globe.polygonsData(alertPolygons);
-    globe.labelsData([]);
-  }, [visibleEvents, visibleNgos, pulseRings, stormPaths, alertPolygons, layers.sonar]);
+  }, [visibleEvents, globeNgos, pulseRings, stormPaths, alertPolygons, layers.sonar]);
 
   const flyToEvent = (ev) => {
     setSelectedEvent(ev);
@@ -470,6 +648,34 @@ export default function LiveGlobePage() {
       {/* Full-bleed WebGL Globe Canvas */}
       <div ref={containerRef} className="absolute inset-0 w-full h-full" />
 
+      {/* Single Lightweight Floating Hover Tooltip */}
+      {hoverTip && (
+        <div
+          className="pointer-events-none fixed z-30 bg-white/95 backdrop-blur-md border border-gray-200 rounded-xl px-3 py-2.5 shadow-xl text-gray-900 max-w-[260px]"
+          style={{ left: hoverTip.x + 14, top: hoverTip.y - 12 }}
+        >
+          <div className="flex items-center justify-between gap-2 mb-0.5">
+            <span
+              className="text-[10px] font-bold uppercase tracking-wider"
+              style={{ color: hoverTip.item.color }}
+            >
+              {hoverTip.kind === 'ngo' ? hoverTip.item.kind : hoverTip.item.category}
+            </span>
+            {hoverTip.kind === 'event' && (
+              <span className="text-[10px] font-mono text-gray-400">
+                {formatTimeAgo(hoverTip.item.timestamp)}
+              </span>
+            )}
+          </div>
+          <div className="text-xs font-semibold text-gray-900 leading-snug">
+            {hoverTip.kind === 'ngo' ? hoverTip.item.name : hoverTip.item.title}
+          </div>
+          <div className="text-[11px] text-gray-500 mt-0.5 truncate">
+            {hoverTip.kind === 'ngo' ? `HQ: ${hoverTip.item.hq}` : hoverTip.item.location}
+          </div>
+        </div>
+      )}
+
       {/* Overlay UI Shell */}
       <div className="pointer-events-none absolute inset-0 z-20 flex flex-col p-4 gap-3">
         {/* Top Command Bar */}
@@ -492,14 +698,12 @@ export default function LiveGlobePage() {
               </span>
               <span className="relative flex h-2 w-2" title={streamStatus === 'live' ? 'Live stream connected' : 'Syncing'}>
                 <span
-                  className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                    streamStatus === 'live' ? 'bg-emerald-500' : 'bg-amber-400'
-                  }`}
+                  className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${streamStatus === 'live' ? 'bg-emerald-500' : 'bg-amber-400'
+                    }`}
                 />
                 <span
-                  className={`relative inline-flex rounded-full h-2 w-2 ${
-                    streamStatus === 'live' ? 'bg-emerald-600' : 'bg-amber-500'
-                  }`}
+                  className={`relative inline-flex rounded-full h-2 w-2 ${streamStatus === 'live' ? 'bg-emerald-600' : 'bg-amber-500'
+                    }`}
                 />
               </span>
             </div>
@@ -509,11 +713,10 @@ export default function LiveGlobePage() {
           <div className="pointer-events-auto relative flex items-center gap-1.5 bg-white/95 backdrop-blur-md border border-gray-200 rounded-xl p-1.5 shadow-lg">
             <button
               onClick={() => setLayersOpen((o) => !o)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                layersOpen
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${layersOpen
                   ? 'bg-emerald-50 text-[#0e632d] border border-emerald-200'
                   : 'text-gray-700 hover:bg-gray-100 border border-transparent'
-              }`}
+                }`}
             >
               <Layers size={13} />
               Layers
@@ -536,9 +739,8 @@ export default function LiveGlobePage() {
 
             <button
               onClick={() => setAutoRotate((r) => !r)}
-              className={`p-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
-                autoRotate ? 'bg-emerald-50 text-[#0e632d]' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100'
-              }`}
+              className={`p-1.5 rounded-lg text-xs transition-colors cursor-pointer ${autoRotate ? 'bg-emerald-50 text-[#0e632d]' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100'
+                }`}
               title="Toggle Auto-Rotate"
             >
               <Compass size={14} />
@@ -575,20 +777,18 @@ export default function LiveGlobePage() {
                   <button
                     key={key}
                     onClick={() => setLayers((prev) => ({ ...prev, [key]: !prev[key] }))}
-                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                      layers[key]
+                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${layers[key]
                         ? 'bg-emerald-50 text-[#0e632d] font-semibold'
                         : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800'
-                    }`}
+                      }`}
                   >
                     <span className="inline-flex items-center gap-2">
                       <IconComp size={13} />
                       {label}
                     </span>
                     <span
-                      className={`w-2 h-2 rounded-full ${
-                        layers[key] ? 'bg-[#0e632d]' : 'bg-gray-300'
-                      }`}
+                      className={`w-2 h-2 rounded-full ${layers[key] ? 'bg-[#0e632d]' : 'bg-gray-300'
+                        }`}
                     />
                   </button>
                 ))}
@@ -605,22 +805,20 @@ export default function LiveGlobePage() {
               <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-gray-100 mb-3">
                 <button
                   onClick={() => setActivePanelTab('ngos')}
-                  className={`py-1.5 px-2 rounded-md text-[11px] font-semibold transition-all cursor-pointer flex items-center justify-center gap-1 ${
-                    activePanelTab === 'ngos'
+                  className={`py-1.5 px-2 rounded-md text-[11px] font-semibold transition-all cursor-pointer flex items-center justify-center gap-1 ${activePanelTab === 'ngos'
                       ? 'bg-white text-[#0e632d] shadow-sm'
                       : 'text-gray-600 hover:text-gray-900'
-                  }`}
+                    }`}
                 >
                   <Building2 size={12} />
                   NGOs ({visibleNgos.length})
                 </button>
                 <button
                   onClick={() => setActivePanelTab('calamities')}
-                  className={`py-1.5 px-2 rounded-md text-[11px] font-semibold transition-all cursor-pointer flex items-center justify-center gap-1 ${
-                    activePanelTab === 'calamities'
+                  className={`py-1.5 px-2 rounded-md text-[11px] font-semibold transition-all cursor-pointer flex items-center justify-center gap-1 ${activePanelTab === 'calamities'
                       ? 'bg-white text-[#0e632d] shadow-sm'
                       : 'text-gray-600 hover:text-gray-900'
-                  }`}
+                    }`}
                 >
                   <Globe2 size={12} />
                   Calamities ({visibleEvents.length})
@@ -661,11 +859,10 @@ export default function LiveGlobePage() {
                       <button
                         key={k.id}
                         onClick={() => setNgoKindFilter(k.id)}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                          ngoKindFilter === k.id
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${ngoKindFilter === k.id
                             ? 'bg-[#0e632d] text-white font-semibold'
                             : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                        }`}
+                          }`}
                       >
                         {k.label}
                       </button>
@@ -688,11 +885,10 @@ export default function LiveGlobePage() {
                           <button
                             key={org.id}
                             onClick={() => flyToNgo(org)}
-                            className={`w-full text-left p-2.5 rounded-lg border transition-all cursor-pointer ${
-                              isSelected
+                            className={`w-full text-left p-2.5 rounded-lg border transition-all cursor-pointer ${isSelected
                                 ? 'bg-emerald-50/80 border-emerald-500/60 shadow-sm'
                                 : 'bg-gray-50/80 border-gray-200 hover:border-gray-300 hover:bg-gray-100/80'
-                            }`}
+                              }`}
                           >
                             <div className="flex items-center justify-between gap-2 mb-1">
                               <span
@@ -739,11 +935,10 @@ export default function LiveGlobePage() {
                       <button
                         key={cat.id}
                         onClick={() => setCategoryFilter(cat.id)}
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                          categoryFilter === cat.id
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${categoryFilter === cat.id
                             ? 'bg-[#0e632d] text-white font-semibold'
                             : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                        }`}
+                          }`}
                       >
                         {cat.label}
                       </button>
@@ -770,11 +965,10 @@ export default function LiveGlobePage() {
                           <button
                             key={ev.id}
                             onClick={() => flyToEvent(ev)}
-                            className={`w-full text-left p-2.5 rounded-lg border transition-all cursor-pointer ${
-                              isSelected
+                            className={`w-full text-left p-2.5 rounded-lg border transition-all cursor-pointer ${isSelected
                                 ? 'bg-emerald-50/80 border-emerald-500/60 shadow-sm'
                                 : 'bg-gray-50/80 border-gray-200 hover:border-gray-300 hover:bg-gray-100/80'
-                            }`}
+                              }`}
                           >
                             <div className="flex items-center justify-between gap-2 mb-1">
                               <span

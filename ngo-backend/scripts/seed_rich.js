@@ -507,8 +507,8 @@ async function seedRichDatabase() {
     const workshopCities = ['New Delhi', 'Chennai', 'Dehradun', 'Pune', 'Kolkata', 'Ahmedabad', 'Guwahati', 'Bengaluru'];
     for (let i = 0; i < approvedNgos.length; i++) {
       await client.query(
-        `INSERT INTO workshops (ngo_id, title, description, date, time, location, city, target_capacity, registered_count)
-         VALUES ($1, $2, $3, '2026-12-18', '10:00 AM - 01:00 PM', $4, $5, 60, $6)`,
+        `INSERT INTO workshops (ngo_id, title, description, date, time, location, city, target_capacity, registered_count, form_url)
+         VALUES ($1, $2, $3, '2026-12-18', '10:00 AM - 01:00 PM', $4, $5, 60, $6, 'https://forms.gle/ias1vUukwuUW5TCT6')`,
         [
           approvedNgos[i].id,
           `${approvedNgos[i].org_name.split(' ')[0]} Rapid First-Aid & Triage Workshop`,

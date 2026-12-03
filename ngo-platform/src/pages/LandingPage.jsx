@@ -104,6 +104,7 @@ export default function LandingPage() {
           time: w.time,
           objective: w.description || 'Community skill development and disaster response training.',
           org_name: w.org_name || 'Verified NGO',
+          formUrl: w.form_url || w.formUrl || null,
           isUrgent: false,
           actionLabel: 'Register for Workshop'
         }));
@@ -545,7 +546,16 @@ export default function LandingPage() {
               {selectedItem.type === 'workshop' ? (
                 <button
                   type="button"
-                  onClick={handleActionClick}
+                  onClick={() => {
+                    if (selectedItem.formUrl && selectedItem.formUrl.startsWith('http')) {
+                      if (selectedItem.rawId) {
+                        fetch(`${API_BASE}/api/workshops/${selectedItem.rawId}/register`, { method: 'POST' }).catch(() => {});
+                      }
+                      window.open(selectedItem.formUrl, '_blank', 'noopener,noreferrer');
+                    } else {
+                      handleActionClick();
+                    }
+                  }}
                   className="w-full sm:flex-1 py-2.5 text-xs md:text-sm font-semibold text-white bg-[#0e632d] hover:bg-[#0a4d23] rounded-md transition-colors cursor-pointer"
                 >
                   Register for Workshop →
