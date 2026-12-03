@@ -2,7 +2,7 @@
 const bcrypt = require('bcrypt');
 const pool = require('../config/db');
 
-async function seedRichDatabase() {
+async function seedRichDatabase({ skipPoolEnd = false } = {}) {
   const client = await pool.connect();
   try {
     console.log('Seeding rich, diverse dataset into PostgreSQL...');
@@ -528,8 +528,30 @@ async function seedRichDatabase() {
     process.exitCode = 1;
   } finally {
     client.release();
-    await pool.end();
+    if (!skipPoolEnd) {
+      await pool.end();
+    }
   }
 }
 
-seedRichDatabase();
+async function seedIfEmpty() {
+  try {
+    const res = await pool.query('SELECT COUNT(*)::int AS count FROM ngos');
+    const count = res.rows[0]?.count ?? 0;
+    if (count > 0) {
+      console.log(`⏩ Skipping rich seed: database already has ${count} NGO(s).`);
+      return false;
+    }
+    await seedRichDatabase({ skipPoolEnd: true });
+    return true;
+  } catch (err) {
+    console.warn('⚠️ Auto-seed check failed (continuing startup):', err.message);
+    return false;
+  }
+}
+
+if (require.main === module) {
+  seedRichDatabase();
+}
+
+module.exports = { seedRichDatabase, seedIfEmpty };

@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const pool = require('../config/db');
+const { seedIfEmpty } = require('./seed_rich');
 
 async function runMigrations() {
   const client = await pool.connect();
@@ -62,6 +63,8 @@ async function runMigrations() {
     } else {
       console.log(`🎉 Successfully applied ${appliedCount} migration(s).`);
     }
+
+    await seedIfEmpty();
   } catch (err) {
     console.error('Fatal migration error:', err);
     process.exitCode = 1;
