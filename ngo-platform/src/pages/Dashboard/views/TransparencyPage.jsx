@@ -27,7 +27,6 @@ export default function TransparencyPage({ campaigns = [], org, onNav }) {
       <div className="page-head">
         <div>
           <h1>Transparency</h1>
-          <div className="page-sub">The organisation-wide accountability record — financial totals, verification standing, and a full audit trail.</div>
         </div>
       </div>
 

@@ -26,7 +26,6 @@ export default function ExpensesPage({ campaigns, onNavCampaign }) {
       <div className="page-head">
         <div>
           <h1>Expenses</h1>
-          <div className="page-sub">Declared expenses across campaigns — accountability records, not audited accounting.</div>
         </div>
         <div style={{ textAlign: 'right' }}>
           <div className="stat-label">Total declared</div>

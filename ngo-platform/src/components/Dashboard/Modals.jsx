@@ -8,18 +8,19 @@ export function ModalOverlay({ title, onClose, children, buttons }) {
   return (
     <div 
       className="modal-overlay" 
+      data-lenis-prevent
       onClick={(e) => {
-        if (e.target.className === 'modal-overlay') onClose();
+        if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal">
+      <div className="modal" data-lenis-prevent>
         <div className="modal-head">
           <h3 style={{ fontSize: '16px' }}>{title}</h3>
           <button className="icon-btn" onClick={onClose}>
             <Icon name="x" />
           </button>
         </div>
-        <div className="modal-body">{children}</div>
+        <div className="modal-body" data-lenis-prevent>{children}</div>
         {buttons && (
           <div className="modal-foot">
             {buttons.map((b, idx) => (
@@ -488,6 +489,37 @@ export function NewExpenseModal({ onClose, onSubmit }) {
   const [vendor, setVendor] = useState('');
   const [date, setDate] = useState('2026-08-25');
   const [note, setNote] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiStatus, setAiStatus] = useState('');
+
+  const handleScanReceipt = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAiBusy(true);
+    setAiStatus('');
+    try {
+      const token = localStorage.getItem('token');
+      const fd = new FormData();
+      fd.append('receipt', file);
+      const res = await fetch(`${API_BASE}/api/ai/receipt/extract`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not scan receipt.');
+      if (data.category) setCategory(data.category);
+      if (data.amount != null) setAmount(String(data.amount));
+      if (data.vendor) setVendor(data.vendor);
+      if (data.expense_date && /^\d{4}-\d{2}-\d{2}$/.test(data.expense_date)) setDate(data.expense_date);
+      if (data.note) setNote(data.note);
+      setAiStatus('Fields auto-filled by Gemini Vision.');
+    } catch (err) {
+      setAiStatus(err.message);
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   const handleSubmit = () => {
     onSubmit({ category, amount, vendor, date, note });
@@ -502,6 +534,19 @@ export function NewExpenseModal({ onClose, onSubmit }) {
         { label: "Declare expense", cls: "btn-primary", onClick: handleSubmit },
       ]}
     >
+      <div style={{ padding: '10px 12px', marginBottom: '14px', borderRadius: 'var(--radius-m)', border: '1px dashed #10b981', background: '#f0fdf4' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ fontSize: '12px', color: '#0e632d', fontWeight: 600 }}>
+            Gemini Receipt OCR — upload bill image/PDF to auto-fill
+          </div>
+          <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
+            {aiBusy ? 'Scanning...' : 'Scan Receipt'}
+            <input type="file" accept="image/*,.pdf" style={{ display: 'none' }} onChange={handleScanReceipt} disabled={aiBusy} />
+          </label>
+        </div>
+        {aiStatus && <div style={{ fontSize: '11.5px', color: '#0f172a', marginTop: '6px' }}>{aiStatus}</div>}
+      </div>
+
       <div className="grid grid-2">
         <div className="field-group">
           <label className="field-label">Category</label>
@@ -582,9 +627,32 @@ export function NewEvidenceModal({ campaign, onClose, onSubmit }) {
   );
 }
 
-export function NewUpdateModal({ onClose, onSubmit }) {
+export function NewUpdateModal({ campaignId, onClose, onSubmit }) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState('');
+
+  const handleDraftWithGemini = async () => {
+    if (!campaignId || aiBusy) return;
+    setAiBusy(true);
+    setAiError('');
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${API_BASE}/api/ai/campaigns/${campaignId}/draft-content`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Unable to draft update.');
+      if (data.updateTitle) setTitle(data.updateTitle);
+      if (data.updateBody) setBody(data.updateBody);
+    } catch (err) {
+      setAiError(err.message);
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   const handleSubmit = () => {
     onSubmit({ title, body });
@@ -599,6 +667,15 @@ export function NewUpdateModal({ onClose, onSubmit }) {
         { label: "Publish update", cls: "btn-primary", onClick: handleSubmit },
       ]}
     >
+      {campaignId && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '12px', padding: '8px 10px', borderRadius: 'var(--radius-m)', background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
+          <span style={{ fontSize: '12px', color: '#0e632d', fontWeight: 600 }}>Synthesize update from live campaign telemetry</span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handleDraftWithGemini} disabled={aiBusy}>
+            {aiBusy ? 'Drafting...' : 'Draft with Gemini'}
+          </button>
+        </div>
+      )}
+      {aiError && <div style={{ fontSize: '12px', color: '#b91c1c', marginBottom: '10px' }}>{aiError}</div>}
       <div className="field-group">
         <label className="field-label">Update title</label>
         <input className="field-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Shelter distribution completes in Block 4" />
@@ -696,6 +773,16 @@ export function ViewImpactReportModal({ report, campaign, org, onClose }) {
           </div>
         </div>
       </div>
+
+      {/* AI Executive Summary (if synthesized by Gemini) */}
+      {(report?.executive_summary || report?.executiveSummary) && (
+        <div className="field-group" style={{ marginBottom: '14px' }}>
+          <label className="field-label" style={{ fontWeight: 700, color: '#0e632d' }}>Gemini Verified Executive Summary</label>
+          <p style={{ fontSize: '13px', color: 'var(--ink)', lineHeight: 1.6, background: '#f0fdf4', padding: '12px', borderRadius: 'var(--radius-s)', border: '1px solid #bbf7d0', whiteSpace: 'pre-line' }}>
+            {report.executive_summary || report.executiveSummary}
+          </p>
+        </div>
+      )}
 
       {/* Mission Objectives & Field Narrative */}
       <div className="field-group" style={{ marginBottom: '14px' }}>
@@ -1028,11 +1115,12 @@ export function VolunteerProfileModal({ volunteer, onClose, onDecideVolunteer })
   return (
     <div 
       className="modal-overlay" 
+      data-lenis-prevent
       onClick={(e) => {
-        if (e.target.className === 'modal-overlay') onClose();
+        if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal" style={{ maxWidth: '640px' }}>
+      <div className="modal" data-lenis-prevent style={{ maxWidth: '640px' }}>
         <div className="modal-head" style={{ borderBottom: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Icon name="volunteers" />
@@ -1043,7 +1131,7 @@ export function VolunteerProfileModal({ volunteer, onClose, onDecideVolunteer })
           </button>
         </div>
 
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div className="modal-body" data-lenis-prevent style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {/* Header Card */}
           <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', background: '#f8faf9', padding: '16px', borderRadius: '10px', border: '1px solid var(--border)' }}>
             <div style={{ 

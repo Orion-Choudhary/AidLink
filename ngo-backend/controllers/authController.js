@@ -182,7 +182,7 @@ const updateNgoStatus = async (req, res) => {
 const getPendingNgos = async (req, res) => {
   try {
     const result = await pool.query(
-      "SELECT id, org_name, contact_name, email, darpan_id, registration_cert_path, supporting_doc_path FROM ngos WHERE verification_status = 'PENDING'"
+      "SELECT id, org_name, contact_name, email, darpan_id, registration_cert_path, supporting_doc_path, ai_verification FROM ngos WHERE verification_status = 'PENDING'"
     );
     res.status(200).json(result.rows);
   } catch (err) {

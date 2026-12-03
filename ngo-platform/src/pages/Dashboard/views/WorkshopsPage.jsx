@@ -25,7 +25,6 @@ export default function WorkshopsPage({
       <div className="page-head">
         <div>
           <h1>Community Workshops</h1>
-          <div className="page-sub">Skill development, first responder training, and crisis preparedness workshops organized by your NGO.</div>
         </div>
         <button className="btn btn-primary" onClick={onOpenNewWorkshopModal}>
           <Icon name="plus" /> Organize workshop

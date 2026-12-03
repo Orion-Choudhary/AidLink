@@ -9,7 +9,6 @@ export default function ResourcesPage({ campaigns, onNavCampaign }) {
       <div className="page-head">
         <div>
           <h1>Resources</h1>
-          <div className="page-sub">Relief materials and equipment allocated and deployed across campaigns.</div>
         </div>
       </div>
       {list.length === 0 ? (

@@ -33,7 +33,6 @@ export default function OrgProfilePage({ org = {}, onShowToast }) {
       <div className="page-head">
         <div>
           <h1>Organisation Profile</h1>
-          <div className="page-sub">Registration, verification status and team details for {orgName}.</div>
         </div>
         <button className="btn btn-secondary" onClick={() => onShowToast && onShowToast('Profile details updated from official registration records.')}>
           Verified Status

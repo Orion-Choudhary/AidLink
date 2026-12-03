@@ -207,6 +207,7 @@ export default function SupporterDashboard() {
   const [ngosList, setNgosList] = useState([]);
   const [selectedNgo, setSelectedNgo] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [pulseFilter, setPulseFilter] = useState("all");
 
   // Modals state
   const [activeModal, setActiveModal] = useState(null); // 'volunteer' | 'donate' | 'log-hours' | 'workshop-info'
@@ -542,6 +543,23 @@ export default function SupporterDashboard() {
     );
   });
 
+  const urgentCampaignsCount = campaigns.filter((c) => Boolean(c.is_urgent || c.isUrgent)).length;
+  const pendingApplicationsCount = volunteeringList.filter(
+    (v) => (v.status || "").toLowerCase() === "pending" || v.status === "APPLIED"
+  ).length;
+  const approvedApplicationsCount = volunteeringList.filter(
+    (v) => (v.status || "").toLowerCase() === "active" || v.status === "ACCEPTED"
+  ).length;
+  const readinessPct =
+    40 + (supporter.resumePath ? 35 : 0) + (volunteeringList.length > 0 ? 25 : 0);
+  const readinessDashOffset = Number((113.1 * (1 - readinessPct / 100)).toFixed(1));
+
+  const filteredPulseActivities = recentActivities.filter((item) => {
+    if (pulseFilter === "urgent") return Boolean(item.isUrgent || item.is_urgent);
+    if (pulseFilter === "workshops") return item.type === "workshop";
+    return true;
+  });
+
   return (
     <div id="appshell" className="supporter-dashboard-root min-h-screen">
       {/* Toast Notification */}
@@ -559,11 +577,13 @@ export default function SupporterDashboard() {
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
         supporterName={supporter.name}
+        campaignsCount={campaigns.length}
+        pendingApplicationsCount={pendingApplicationsCount}
       />
 
       {/* Main Content Area */}
       <div id="main">
-        {/* Top Navbar / Header matching NGO Topbar */}
+        {/* Top Utility Bar */}
         <header id="topbar">
           <button
             id="menu-btn"
@@ -573,17 +593,32 @@ export default function SupporterDashboard() {
             <Menu size={18} />
           </button>
 
+          <div className="sup-live-pill">
+            <span className="sup-ping-dot" />
+            <span>
+              <strong style={{ fontWeight: 600, color: "#18231B" }}>
+                {campaigns.length} Active Relief Operation{campaigns.length === 1 ? "" : "s"}
+              </strong>
+              {urgentCampaignsCount > 0 ? ` · ${urgentCampaignsCount} urgent` : ""}
+            </span>
+          </div>
+
           <div className="topbar-right">
             <button
-              className="btn btn-secondary btn-sm"
+              className="btn btn-ghost btn-sm"
               onClick={() => setActiveTab("discover")}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              style={{ borderRadius: "999px", padding: "6px 12px" }}
             >
               <Compass size={14} /> Discover
             </button>
             <button
               className="btn btn-primary btn-sm"
-              onClick={() => setActiveTab("donations")}
+              onClick={() => {
+                setSelectedCampaign(null);
+                setSelectedNgo(ngosList.length > 0 ? ngosList[0] : null);
+                setActiveModal("donate");
+              }}
+              style={{ borderRadius: "999px", padding: "7px 15px" }}
             >
               <HeartHandshake size={14} /> Donate
             </button>
@@ -591,22 +626,28 @@ export default function SupporterDashboard() {
               className="icon-btn"
               aria-label="Notifications"
               onClick={() => setActiveTab("notifications")}
+              style={{
+                background: "#FFFFFF",
+                borderColor: "var(--border)",
+                borderRadius: "999px",
+                padding: "7px",
+              }}
             >
-              <Bell size={18} />
-              {recentActivity.length > 0 && <span className="dot-badge"></span>}
+              <Bell size={16} />
+              {recentActivity.length > 0 && <span className="dot-badge" />}
             </button>
-            <div
-              className="topbar-org"
-              style={{ cursor: 'pointer' }}
+            <button
+              type="button"
+              className="sup-user-pill"
               onClick={() => setActiveTab("profile")}
             >
-              <div className="org-avatar">
+              <span className="sup-user-avatar">
                 {supporter.name ? supporter.name.charAt(0).toUpperCase() : "S"}
-              </div>
-              <div className="org-meta">
-                <div className="n">{supporter.name || "Supporter"}</div>
-              </div>
-            </div>
+              </span>
+              <span className="hidden sm:inline text-[13px] font-semibold text-ink">
+                {supporter.name || "Supporter"}
+              </span>
+            </button>
           </div>
         </header>
 
@@ -616,293 +657,467 @@ export default function SupporterDashboard() {
             <SupporterDashboardSkeleton />
           ) : (
             <>
-              {/* 1. OVERVIEW TAB */}
+              {/* 1. OVERVIEW TAB (Opens directly into 4-Column Bento KPI Strip + 7/5 Split) */}
               {activeTab === "overview" && (
-            <>
-              {/* Header Greeting with Real Supporter Name */}
-              <div className="flex items-start justify-between mb-6">
                 <div>
-                  <h1 className="font-display text-3xl md:text-4xl text-ink font-semibold tracking-tight">
-                    Welcome, {supporter.name || "Supporter"}
-                  </h1>
-                  <p className="text-ink-soft text-sm mt-1">
-                    Here's where things stand with your volunteering and contributions.
-                  </p>
-                </div>
-              </div>
-
-              {/* Verification & Status Badges */}
-              <div className="flex flex-wrap items-center gap-3 mb-8">
-                <span className="inline-flex items-center gap-2 rounded-md bg-verified-soft text-verified px-3 py-1.5 text-sm font-medium">
-                  <ShieldCheck size={16} strokeWidth={2} />
-                  Identity verified
-                  {supporter.verifiedOn && (
-                    <span className="text-verified/60 font-normal">· {supporter.verifiedOn}</span>
-                  )}
-                </span>
-                {(supporter.city || supporter.state) && (
-                  <span className="inline-flex items-center gap-2 rounded-md border border-hairline px-3 py-1.5 text-sm text-ink-soft">
-                    <MapPin size={14} />
-                    {[supporter.city, supporter.state].filter(Boolean).join(", ")}
-                  </span>
-                )}
-                {supporter.resumePath && (
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-emerald-100 text-emerald-900 px-3 py-1.5 text-xs font-semibold">
-                    <FileText size={13} />
-                    CV / Resume Uploaded
-                  </span>
-                )}
-              </div>
-
-              {/* Stat Ledger Strip (REAL DATA) */}
-              <div className="flex flex-col sm:flex-row border-y border-hairline mb-10 divide-y sm:divide-y-0 sm:divide-x divide-hairline">
-                <div className="flex-1 px-6 py-5">
-                  <div className="font-display text-3xl md:text-4xl text-ink font-semibold">
-                    {stats.campaigns}
-                  </div>
-                  <div className="text-sm text-ink-soft mt-1">Available Campaigns</div>
-                </div>
-                <div className="flex-1 px-6 py-5">
-                  <div className="font-display text-3xl md:text-4xl text-ink font-semibold">
-                    {stats.activities}
-                  </div>
-                  <div className="text-sm text-ink-soft mt-1">Volunteer Applications</div>
-                </div>
-                <div className="flex-1 px-6 py-5">
-                  <div className="font-display text-3xl md:text-4xl text-emerald-700 font-semibold">
-                    ₹{stats.totalDonatedAmount ? stats.totalDonatedAmount.toLocaleString("en-IN") : "0"}
-                  </div>
-                  <div className="text-sm text-ink-soft mt-1">Total Donated</div>
-                </div>
-              </div>
-
-              {/* Grid: Upcoming Activities + Recent Timeline */}
-              <div className="grid grid-cols-1 lg:grid-cols-5 gap-10">
-                {/* Upcoming Activities */}
-                <section className="lg:col-span-3">
-                  <div className="flex items-center justify-between mb-4">
-                    <h2 className="font-display text-xl text-ink font-semibold">
-                      Your Volunteer Commitments
-                    </h2>
-                    {upcomingActivities.length > 0 && (
-                      <button
-                        onClick={() => setActiveTab("applications")}
-                        className="text-xs font-semibold text-verified hover:underline"
-                      >
-                        View all
-                      </button>
-                    )}
-                  </div>
-
-                  {upcomingActivities.length === 0 ? (
-                    <div className="p-8 text-center border border-dashed border-hairline rounded-xl bg-white/40">
-                      <p className="text-ink font-medium text-sm">No volunteer commitments yet</p>
-                      <p className="text-xs text-ink-soft mt-1">
-                        Browse active disaster relief campaigns and apply to participate on ground.
-                      </p>
-                      <button
-                        onClick={() => setActiveTab("discover")}
-                        className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white"
-                      >
-                        <Compass size={13} /> Discover Campaigns
-                      </button>
+                  {/* 4-Column Bento KPI Strip */}
+                  <section className="sup-kpi-grid">
+                    {/* KPI 1: Available Campaigns */}
+                    <div
+                      onClick={() => setActiveTab("discover")}
+                      className="sup-bento sup-bento-interactive p-5 flex flex-col justify-between gap-3 cursor-pointer"
+                    >
+                      <div className="flex items-start justify-between">
+                        <div className="w-10 h-10 rounded-xl bg-[#DCFCE7] text-[#14532D] flex items-center justify-center">
+                          <Compass size={19} />
+                        </div>
+                        <svg width="70" height="26" viewBox="0 0 74 28" fill="none" aria-hidden="true">
+                          <path
+                            d="M2 22 C12 20, 18 14, 26 16 C34 18, 42 8, 52 10 C60 11, 66 5, 72 3"
+                            stroke="#14532D"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            fill="none"
+                          />
+                          <circle cx="72" cy="3" r="2.5" fill="#14532D" />
+                        </svg>
+                      </div>
+                      <div>
+                        <div className="text-[12.5px] font-medium text-ink-soft">Available Campaigns</div>
+                        <div className="flex items-baseline justify-between mt-1 gap-2">
+                          <span className="text-[28px] font-bold text-ink tabular-nums leading-none">
+                            {stats.campaigns}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#14532D] text-[11px] font-semibold">
+                            {urgentCampaignsCount > 0 ? `${urgentCampaignsCount} urgent` : "Active"}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {upcomingActivities.map((activity) => (
-                        <div
-                          key={activity.id}
-                          className="flex gap-4 border-l-3 border-verified pl-4 py-2 bg-white/40 rounded-r-md border-y border-r border-hairline/60"
+
+                    {/* KPI 2: Volunteer Applications */}
+                    <div
+                      onClick={() => setActiveTab("applications")}
+                      className="sup-bento sup-bento-interactive p-5 flex flex-col justify-between gap-3 cursor-pointer"
+                    >
+                      <div className="flex items-start justify-between">
+                        <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] text-[#B45309] flex items-center justify-center">
+                          <ClipboardList size={19} />
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                            pendingApplicationsCount > 0
+                              ? "bg-[#FFF7ED] border border-[#FED7AA] text-[#C2410C]"
+                              : "bg-[#DCFCE7] text-[#14532D]"
+                          }`}
                         >
-                          <div className="flex-1">
-                            <div className="flex items-center justify-between">
-                              <p className="text-ink font-medium text-sm md:text-base">
-                                {activity.title}
-                              </p>
-                              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded ${
-                                activity.status === 'active' || activity.status === 'ACCEPTED'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : activity.status === 'rejected'
-                                  ? 'bg-red-100 text-red-800'
-                                  : 'bg-amber-100 text-amber-800'
-                              }`}>
-                                {activity.status === 'active' ? 'Approved' : activity.status === 'rejected' ? 'Declined' : 'Pending Review'}
-                              </span>
-                            </div>
-                            <p className="text-xs md:text-sm text-ink-soft mt-0.5">
-                              {activity.campaign}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-4 mt-2 text-xs text-ink-soft">
-                              <span className="inline-flex items-center gap-1 font-medium text-ink">
-                                <Calendar size={13} strokeWidth={1.75} />
-                                {activity.date}
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <MapPin size={13} strokeWidth={1.75} />
-                                {activity.location}
-                              </span>
-                            </div>
+                          {pendingApplicationsCount > 0
+                            ? `${pendingApplicationsCount} In Review`
+                            : `${approvedApplicationsCount} Approved`}
+                        </span>
+                      </div>
+                      <div>
+                        <div className="text-[12.5px] font-medium text-ink-soft">Volunteer Applications</div>
+                        <div className="flex items-center justify-between gap-3 mt-1.5">
+                          <span className="text-[28px] font-bold text-ink tabular-nums leading-none">
+                            {stats.activities}
+                          </span>
+                          <div className="flex items-center gap-1 w-24">
+                            <div
+                              className="h-1.5 flex-1 rounded-full"
+                              style={{ background: stats.activities > 0 ? "#14532D" : "#ECECE5" }}
+                            />
+                            <div
+                              className="h-1.5 flex-1 rounded-full"
+                              style={{
+                                background:
+                                  pendingApplicationsCount > 0
+                                    ? "#D97706"
+                                    : approvedApplicationsCount > 0
+                                      ? "#14532D"
+                                      : "#ECECE5",
+                              }}
+                            />
+                            <div
+                              className="h-1.5 flex-1 rounded-full"
+                              style={{ background: approvedApplicationsCount > 0 ? "#14532D" : "#ECECE5" }}
+                            />
                           </div>
                         </div>
-                      ))}
+                      </div>
                     </div>
-                  )}
-                </section>
 
-                {/* Recent Activity (Unified Feed: Hard-capped top 5 items, Clean Minimalist Design) */}
-                <section className="lg:col-span-2">
-                  <div className="flex items-center justify-between mb-4">
-                    <div>
-                      <h2 className="font-display text-xl text-ink font-semibold">
-                        Recent Activity
-                      </h2>
-                      <p className="text-xs text-ink-soft mt-0.5">
-                        Latest urgent alerts, active relief efforts, and workshops
-                      </p>
+                    {/* KPI 3: Total Donated */}
+                    <div
+                      onClick={() => {
+                        setSelectedCampaign(null);
+                        setSelectedNgo(ngosList.length > 0 ? ngosList[0] : null);
+                        setActiveModal("donate");
+                      }}
+                      className={`${
+                        stats.totalDonatedAmount === 0 ? "sup-bento-amber" : "sup-bento sup-bento-interactive"
+                      } p-5 flex flex-col justify-between gap-3 cursor-pointer`}
+                    >
+                      <div className="flex items-start justify-between">
+                        <div
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                            stats.totalDonatedAmount === 0
+                              ? "bg-[#FEF3C7] text-[#B45309]"
+                              : "bg-[#DCFCE7] text-[#14532D]"
+                          }`}
+                        >
+                          <HeartHandshake size={19} />
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            stats.totalDonatedAmount === 0
+                              ? "bg-[#FEF3C7] text-[#92400E]"
+                              : "bg-[#DCFCE7] text-[#14532D]"
+                          }`}
+                        >
+                          {stats.totalDonatedAmount === 0
+                            ? "Ready"
+                            : `${stats.totalDonations} donation${stats.totalDonations === 1 ? "" : "s"}`}
+                        </span>
+                      </div>
+                      <div>
+                        <div className="text-[12.5px] font-medium text-ink-soft">Total Donated</div>
+                        <div className="text-[28px] font-bold text-ink tabular-nums leading-none mt-1">
+                          ₹{stats.totalDonatedAmount ? stats.totalDonatedAmount.toLocaleString("en-IN") : "0"}
+                        </div>
+                        <div className="mt-2 flex items-center justify-between gap-2 text-[11.5px]">
+                          <span className="text-ink-faint">
+                            {stats.totalDonatedAmount === 0 ? "₹500 funds 1 ration kit" : "80G verified"}
+                          </span>
+                          <span className="font-bold text-[#B45309] whitespace-nowrap">
+                            {stats.totalDonatedAmount === 0 ? "Donate →" : "Contribute →"}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                    {recentActivities.length > 0 && (
-                      <button
-                        onClick={() => setActiveTab("discover")}
-                        className="text-xs font-semibold text-verified hover:underline flex items-center gap-1"
-                      >
-                        <span>Explore all</span>
-                        <ChevronRight size={14} />
-                      </button>
-                    )}
-                  </div>
 
-                  {recentActivities.length === 0 ? (
-                    <div className="p-8 text-center border border-dashed border-hairline rounded-xl bg-white/40 text-xs text-ink-soft">
-                      No active relief campaigns or workshops reported right now.
+                    {/* KPI 4: Volunteer Readiness (SVG Ring from Real Profile State) */}
+                    <div
+                      onClick={() => setActiveTab("settings")}
+                      className="sup-bento sup-bento-interactive p-5 flex flex-col justify-between gap-3 cursor-pointer"
+                    >
+                      <div className="flex items-start justify-between">
+                        <div className="w-10 h-10 rounded-xl bg-[#DCFCE7] text-[#14532D] flex items-center justify-center">
+                          <ShieldCheck size={19} />
+                        </div>
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#14532D] text-[11px] font-semibold">
+                          {supporter.resumePath ? "CV Ready" : "Upload CV"}
+                        </span>
+                      </div>
+                      <div className="flex items-end justify-between gap-3">
+                        <div>
+                          <div className="text-[12.5px] font-medium text-ink-soft">Field Readiness</div>
+                          <div className="text-[24px] font-bold text-ink leading-none mt-1">
+                            {readinessPct === 100 ? "Verified" : "In Setup"}
+                          </div>
+                          <div className="text-[11px] text-ink-faint mt-1.5">
+                            {[supporter.city, supporter.state].filter(Boolean).join(", ") || "Aadhaar verified"}
+                          </div>
+                        </div>
+                        <div className="relative w-12 h-12 shrink-0 flex items-center justify-center">
+                          <svg className="w-12 h-12 -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
+                            <circle cx="22" cy="22" r="18" fill="none" stroke="#ECECE5" strokeWidth="4" />
+                            <circle
+                              cx="22"
+                              cy="22"
+                              r="18"
+                              fill="none"
+                              stroke="#14532D"
+                              strokeWidth="4"
+                              strokeLinecap="round"
+                              strokeDasharray="113.1"
+                              strokeDashoffset={readinessDashOffset}
+                            />
+                          </svg>
+                          <span className="absolute text-[10.5px] font-bold text-[#14532D] tabular-nums">
+                            {readinessPct}%
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                  ) : (
-                    <div className="divide-y divide-hairline border border-hairline rounded-xl bg-white/80 shadow-xs">
-                      {recentActivities.slice(0, 5).map((item, idx) => {
-                        const isWorkshop = item.type === "workshop";
-                        const isUrgent = Boolean(item.isUrgent || item.is_urgent);
-                        const locString = item.city || item.region || item.location || "On-ground";
-                        const isFirst = idx === 0;
-                        const isLast = idx === Math.min(recentActivities.length, 5) - 1;
+                  </section>
 
-                        return (
-                          <div
-                            key={`${item.type || 'campaign'}-${item.id}`}
-                            onClick={() => {
-                              if (isWorkshop) {
-                                setSelectedWorkshop(item);
-                                setActiveModal("workshop-info");
-                              } else {
-                                setSelectedCampaign(item);
-                                setActiveModal("campaign-info");
-                              }
-                            }}
-                            className={`px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition-colors group relative ${
-                              isFirst ? 'rounded-t-xl' : ''
-                            } ${isLast ? 'rounded-b-xl' : ''} ${
-                              isUrgent 
-                                ? 'bg-rose-50/40 hover:bg-rose-50/80' 
-                                : 'hover:bg-slate-50/80'
-                            }`}
+                  {/* 7 / 5 Asymmetric Bento Workspace */}
+                  <section className="sup-split">
+                    {/* LEFT COLUMN (7 cols): Your Volunteer Commitments */}
+                    <div className="flex flex-col gap-3.5">
+                      <div className="flex items-center justify-between px-0.5">
+                        <h2 className="text-[16px] font-bold text-ink tracking-tight">
+                          Your Volunteer Commitments
+                        </h2>
+                        {upcomingActivities.length > 0 && (
+                          <button
+                            onClick={() => setActiveTab("applications")}
+                            className="text-[12.5px] font-semibold text-verified hover:underline cursor-pointer"
                           >
-                            <div className="flex items-center gap-3 min-w-0 flex-1">
-                              {/* Clean Status Pill (No emojis, no pulsing) */}
-                              {isUrgent ? (
-                                <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded tracking-wider uppercase bg-rose-100 text-rose-800 border border-rose-200">
-                                  Urgent
-                                </span>
-                              ) : isWorkshop ? (
-                                <span className="shrink-0 text-[10px] font-medium px-2 py-0.5 rounded tracking-wide uppercase bg-sky-50 text-sky-700 border border-sky-200">
-                                  Workshop
-                                </span>
-                              ) : (
-                                <span className="shrink-0 text-[10px] font-medium px-2 py-0.5 rounded tracking-wide uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                  Relief
-                                </span>
-                              )}
+                            View all
+                          </button>
+                        )}
+                      </div>
 
-                              {/* Title & Metadata */}
-                              <div className="min-w-0 flex-1">
-                                <p className="text-sm font-semibold text-slate-900 group-hover:text-emerald-900 transition-colors truncate leading-snug">
-                                  {item.title || item.name}
-                                </p>
-                                <div className="flex items-center gap-2 text-xs text-ink-soft mt-0.5 truncate">
-                                  <span className="truncate">
-                                    {item.orgName || item.org_name || "Verified NGO Partner"}
+                      {upcomingActivities.length === 0 ? (
+                        <div className="sup-bento p-8 text-center">
+                          <p className="text-ink font-semibold text-sm">No volunteer commitments yet</p>
+                          <button
+                            onClick={() => setActiveTab("discover")}
+                            className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-[#14532D] text-white cursor-pointer"
+                          >
+                            <Compass size={13} /> Discover Campaigns
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-4">
+                          {upcomingActivities.map((activity) => {
+                            const isApproved = activity.status === "active" || activity.status === "ACCEPTED";
+                            const isDeclined = activity.status === "rejected";
+                            return (
+                              <article
+                                key={activity.id}
+                                className="sup-bento sup-bento-interactive p-5 flex flex-col justify-between gap-4"
+                              >
+                                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                                  <div className="flex items-start gap-3.5">
+                                    <div className="w-10 h-10 rounded-xl bg-[#F0FDFA] border border-[#CCFBF1] text-[#0D9488] flex items-center justify-center shrink-0">
+                                      <ShieldCheck size={18} />
+                                    </div>
+                                    <div>
+                                      <h3 className="text-[15px] font-bold text-ink leading-snug">
+                                        {activity.title}
+                                      </h3>
+                                      <p className="text-[13px] text-ink-soft mt-0.5">{activity.campaign}</p>
+                                      <div className="flex flex-wrap items-center gap-3 mt-1.5 text-[12px] text-ink-faint">
+                                        <span className="inline-flex items-center gap-1">
+                                          <Calendar size={13} /> {activity.date}
+                                        </span>
+                                        <span className="inline-flex items-center gap-1">
+                                          <MapPin size={13} /> {activity.location}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <span
+                                    className={`self-start inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-semibold shrink-0 ${
+                                      isApproved
+                                        ? "bg-[#DCFCE7] text-[#14532D]"
+                                        : isDeclined
+                                          ? "bg-red-50 text-red-700"
+                                          : "bg-[#FEF3C7] text-[#92400E]"
+                                    }`}
+                                  >
+                                    {isApproved ? "Approved" : isDeclined ? "Declined" : "Pending Review"}
                                   </span>
-                                  {item.date && (
-                                    <>
-                                      <span className="text-slate-300">·</span>
-                                      <span className="shrink-0">{item.date}</span>
-                                    </>
-                                  )}
                                 </div>
-                              </div>
-                            </div>
 
-                            {/* Location On-Hover Pin & Action Chevron */}
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              {locString && (
-                                <div 
-                                  className="relative flex items-center"
-                                  onMouseEnter={() => setHoveredLocationId(item.id)}
-                                  onMouseLeave={() => setHoveredLocationId(null)}
-                                >
+                                {/* 3-Step Horizontal Application Stepper */}
+                                <div className="flex items-center gap-2 pt-3 border-t border-hairline">
+                                  <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-[#14532D] shrink-0">
+                                    <span className="w-4 h-4 rounded-full bg-[#14532D] text-white flex items-center justify-center text-[10px]">
+                                      ✓
+                                    </span>
+                                    Applied
+                                  </div>
+                                  <div className="h-[2px] flex-1 bg-[#14532D] rounded-full" />
+                                  <div
+                                    className={`flex items-center gap-1.5 text-[11.5px] font-semibold shrink-0 ${
+                                      isApproved
+                                        ? "text-[#14532D]"
+                                        : isDeclined
+                                          ? "text-red-700"
+                                          : "text-[#B45309]"
+                                    }`}
+                                  >
+                                    <span
+                                      className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] ${
+                                        isApproved
+                                          ? "bg-[#14532D] text-white"
+                                          : isDeclined
+                                            ? "bg-red-100 text-red-700"
+                                            : "bg-[#FEF3C7] border-2 border-[#D97706]"
+                                      }`}
+                                    >
+                                      {isApproved ? "✓" : isDeclined ? "✕" : ""}
+                                    </span>
+                                    {isDeclined ? "Reviewed" : "Under Review"}
+                                  </div>
+                                  <div
+                                    className={`h-[2px] flex-1 rounded-full ${
+                                      isApproved ? "bg-[#14532D]" : "border-t-2 border-dashed border-[#D5D2C6]"
+                                    }`}
+                                  />
+                                  <div
+                                    className={`flex items-center gap-1.5 text-[11.5px] shrink-0 ${
+                                      isApproved ? "font-semibold text-[#14532D]" : "font-medium text-ink-faint"
+                                    }`}
+                                  >
+                                    <span
+                                      className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] ${
+                                        isApproved
+                                          ? "bg-[#14532D] text-white"
+                                          : "border-2 border-[#D5D2C6]"
+                                      }`}
+                                    >
+                                      {isApproved ? "✓" : ""}
+                                    </span>
+                                    Confirmed
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center justify-end">
                                   <button
                                     type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setHoveredLocationId(hoveredLocationId === item.id ? null : item.id);
-                                    }}
-                                    className={`p-1.5 rounded-md transition-colors focus:outline-none ${
-                                      hoveredLocationId === item.id 
-                                        ? 'text-emerald-700 bg-emerald-50' 
-                                        : 'text-slate-400 hover:text-emerald-700 hover:bg-slate-100'
-                                    }`}
-                                    title={locString}
-                                    aria-label={`Location: ${locString}`}
+                                    onClick={() => setActiveTab(isApproved ? "commitments" : "applications")}
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#F5F4EF] hover:bg-[#14532D] hover:text-white text-[12px] font-semibold text-ink transition-colors cursor-pointer"
                                   >
-                                    <MapPin size={15} />
+                                    <span>View status</span>
+                                    <ChevronRight size={14} />
                                   </button>
-                                  {/* Floating Tooltip with React State & Touch Fallback */}
-                                  {hoveredLocationId === item.id && (
-                                    <div 
-                                      role="tooltip"
-                                      className="absolute right-0 bottom-full mb-1.5 flex items-center px-2.5 py-1 text-[11px] font-medium text-white bg-slate-900/95 backdrop-blur-xs rounded-md shadow-lg pointer-events-none whitespace-nowrap z-50"
+                                </div>
+                              </article>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* RIGHT COLUMN (5 cols): Recent Activity Feed with Working Filters */}
+                    <div className="sup-bento p-5 flex flex-col gap-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-[16px] font-bold text-ink tracking-tight">Recent Activity</h2>
+                        <button
+                          onClick={() => setActiveTab("discover")}
+                          className="text-[12.5px] font-semibold text-verified hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                        >
+                          <span>Explore all</span>
+                          <ChevronRight size={14} />
+                        </button>
+                      </div>
+
+                      <div className="sup-pulse-tabs" role="tablist">
+                        {[
+                          { id: "all", label: "All" },
+                          { id: "urgent", label: "Urgent" },
+                          { id: "workshops", label: "Workshops" },
+                        ].map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            role="tab"
+                            onClick={() => setPulseFilter(tab.id)}
+                            className={`sup-pulse-tab ${pulseFilter === tab.id ? "active" : ""}`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {filteredPulseActivities.length === 0 ? (
+                        <div className="py-8 text-center text-xs text-ink-faint">
+                          No matching items right now.
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-hairline -mx-2">
+                          {filteredPulseActivities.slice(0, 6).map((item) => {
+                            const isWorkshop = item.type === "workshop";
+                            const isUrgent = Boolean(item.isUrgent || item.is_urgent);
+                            const locString = item.city || item.region || item.location || "On-ground";
+                            return (
+                              <div
+                                key={`${item.type || "campaign"}-${item.id}`}
+                                onClick={() => {
+                                  if (isWorkshop) {
+                                    setSelectedWorkshop(item);
+                                    setActiveModal("workshop-info");
+                                  } else {
+                                    setSelectedCampaign(item);
+                                    setActiveModal("campaign-info");
+                                  }
+                                }}
+                                className="px-2.5 py-3 flex items-center justify-between gap-3 cursor-pointer rounded-xl hover:bg-[#F5F4EF]/80 transition-colors group"
+                              >
+                                <div className="flex items-center gap-3 min-w-0 flex-1">
+                                  {isUrgent ? (
+                                    <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase bg-rose-100 text-rose-800 border border-rose-200">
+                                      Urgent
+                                    </span>
+                                  ) : isWorkshop ? (
+                                    <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full uppercase bg-sky-50 text-sky-700 border border-sky-200">
+                                      Workshop
+                                    </span>
+                                  ) : (
+                                    <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full uppercase bg-[#DCFCE7] text-[#14532D] border border-[#BBF7D0]">
+                                      Relief
+                                    </span>
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-[13.5px] font-semibold text-ink group-hover:text-[#14532D] transition-colors truncate leading-snug">
+                                      {item.title || item.name}
+                                    </p>
+                                    <div className="flex items-center gap-1.5 text-[11.5px] text-ink-faint mt-0.5 truncate">
+                                      <span className="truncate">
+                                        {item.orgName || item.org_name || "Verified NGO"}
+                                      </span>
+                                      {item.date && (
+                                        <>
+                                          <span>·</span>
+                                          <span className="shrink-0">{item.date}</span>
+                                        </>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {locString && (
+                                    <div
+                                      className="relative flex items-center"
+                                      onMouseEnter={() => setHoveredLocationId(item.id)}
+                                      onMouseLeave={() => setHoveredLocationId(null)}
                                     >
-                                      <span>{locString}</span>
-                                      <div className="absolute -bottom-1 right-2.5 w-2 h-2 bg-slate-900/95 rotate-45" />
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setHoveredLocationId(hoveredLocationId === item.id ? null : item.id);
+                                        }}
+                                        className="p-1.5 rounded-md text-ink-faint hover:text-[#14532D] hover:bg-white transition-colors"
+                                        title={locString}
+                                        aria-label={`Location: ${locString}`}
+                                      >
+                                        <MapPin size={14} />
+                                      </button>
+                                      {hoveredLocationId === item.id && (
+                                        <div
+                                          role="tooltip"
+                                          className="absolute right-0 bottom-full mb-1.5 px-2.5 py-1 text-[11px] font-medium text-white bg-slate-900 rounded-md shadow-lg pointer-events-none whitespace-nowrap z-50"
+                                        >
+                                          {locString}
+                                        </div>
+                                      )}
                                     </div>
                                   )}
+                                  <ChevronRight size={15} className="text-ink-faint group-hover:text-[#14532D]" />
                                 </div>
-                              )}
-
-                              <div className="text-slate-300 group-hover:text-emerald-700 group-hover:translate-x-0.5 transition-all pl-1">
-                                <ChevronRight size={16} />
                               </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-
-
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
-                  )}
-                </section>
-              </div>
-
-
-            </>
-          )}
+                  </section>
+                </div>
+              )}
 
           {/* 2. DISCOVER CAMPAIGNS TAB */}
           {activeTab === "discover" && (
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h1 className="font-display text-3xl font-bold text-ink">Discover Campaigns</h1>
-                  <p className="text-sm text-ink-soft mt-1">
-                    Find emergency response and disaster relief initiatives where your support is needed.
-                  </p>
+                  <h1 className="font-display text-2xl font-bold text-ink">Discover Campaigns</h1>
                 </div>
                 <div className="relative">
                   <Search size={16} className="absolute left-3 top-3 text-ink-soft" />
@@ -951,10 +1166,7 @@ export default function SupporterDashboard() {
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h1 className="font-display text-3xl font-bold text-ink">Community Workshops</h1>
-                  <p className="text-sm text-ink-soft mt-1">
-                    Participate in emergency training, first aid certification, and crisis preparedness workshops organized by NGOs.
-                  </p>
+                  <h1 className="font-display text-2xl font-bold text-ink">Community Workshops</h1>
                 </div>
                 <div className="relative">
                   <Search size={16} className="absolute left-3 top-3 text-ink-soft" />
@@ -1074,10 +1286,7 @@ export default function SupporterDashboard() {
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <h1 className="font-display text-3xl font-bold text-ink">Volunteer Applications</h1>
-                  <p className="text-sm text-ink-soft mt-1">
-                    Track your volunteer applications and verification status with NGOs.
-                  </p>
+                  <h1 className="font-display text-2xl font-bold text-ink">Volunteer Applications</h1>
                 </div>
                 <button
                   onClick={() => setActiveTab("discover")}
@@ -1158,10 +1367,7 @@ export default function SupporterDashboard() {
           {activeTab === "commitments" && (
             <div className="space-y-6">
               <div>
-                <h1 className="font-display text-3xl font-bold text-ink">Active Commitments</h1>
-                <p className="text-sm text-ink-soft mt-1">
-                  Approved volunteer tasks and scheduled operations assigned to you.
-                </p>
+                <h1 className="font-display text-2xl font-bold text-ink">Active Commitments</h1>
               </div>
 
               {volunteeringList.filter(v => v.status === 'active').length === 0 ? (
@@ -1208,10 +1414,7 @@ export default function SupporterDashboard() {
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h1 className="font-display text-3xl font-bold text-ink">Donations & Contributions</h1>
-                  <p className="text-sm text-ink-soft mt-1">
-                    Your financial contributions directly supporting relief supplies and rescue operations.
-                  </p>
+                  <h1 className="font-display text-2xl font-bold text-ink">Donations &amp; Contributions</h1>
                 </div>
                 <button
                   onClick={() => {
@@ -1320,10 +1523,7 @@ export default function SupporterDashboard() {
           {activeTab === "impact" && (
             <div className="space-y-6">
               <div>
-                <h1 className="font-display text-3xl font-bold text-ink">My Impact & Contributions</h1>
-                <p className="text-sm text-ink-soft mt-1">
-                  Transparent breakdown of the outcomes powered by your volunteer time and aid.
-                </p>
+                <h1 className="font-display text-2xl font-bold text-ink">My Impact</h1>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -1357,10 +1557,7 @@ export default function SupporterDashboard() {
           {activeTab === "feedback" && (
             <div className="space-y-6">
               <div>
-                <h1 className="font-display text-3xl font-bold text-ink">Feedback & NGO Reviews</h1>
-                <p className="text-sm text-ink-soft mt-1">
-                  Share your volunteering experience and read notes from NGO coordinators.
-                </p>
+                <h1 className="font-display text-2xl font-bold text-ink">Feedback</h1>
               </div>
 
               <div className="p-6 bg-white border border-hairline rounded-xl shadow-xs space-y-4">
@@ -1384,10 +1581,7 @@ export default function SupporterDashboard() {
           {(activeTab === "profile" || activeTab === "settings") && (
             <div className="space-y-6">
               <div>
-                <h1 className="font-display text-3xl font-bold text-ink">Supporter Profile</h1>
-                <p className="text-sm text-ink-soft mt-1">
-                  Your registered Supporter / Individual account details and credentials.
-                </p>
+                <h1 className="font-display text-2xl font-bold text-ink">Supporter Profile</h1>
               </div>
 
               <div className="bg-white border border-hairline rounded-xl p-6 shadow-xs space-y-6">
@@ -1500,12 +1694,9 @@ export default function SupporterDashboard() {
           {(activeTab === "notifications" || activeTab === "history") && (
             <div className="space-y-6">
               <div>
-                <h1 className="font-display text-3xl font-bold text-ink">
+                <h1 className="font-display text-2xl font-bold text-ink">
                   {activeTab === "notifications" ? "Notifications" : "Activity History"}
                 </h1>
-                <p className="text-sm text-ink-soft mt-1">
-                  Chronological log of alerts, campaign applications, and confirmations.
-                </p>
               </div>
 
               <div className="bg-white border border-hairline rounded-xl p-6 shadow-xs divide-y divide-hairline">
@@ -1540,7 +1731,7 @@ export default function SupporterDashboard() {
 
       {/* 1. VOLUNTEER APPLICATION MODAL (With Mandatory Document Upload) */}
       {activeModal === "volunteer" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 supporter-modal-overlay animate-fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 supporter-modal-overlay animate-fade-in" data-lenis-prevent>
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-hairline">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-display text-xl font-bold text-ink">Volunteer Application</h3>
@@ -1631,7 +1822,7 @@ export default function SupporterDashboard() {
 
       {/* 2. MAKE A DONATION MODAL */}
       {activeModal === "donate" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 supporter-modal-overlay animate-fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 supporter-modal-overlay animate-fade-in" data-lenis-prevent>
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-hairline max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display text-xl font-bold text-ink">
@@ -1825,7 +2016,7 @@ export default function SupporterDashboard() {
 
       {/* 4. WORKSHOP INFO MODAL */}
       {activeModal === "workshop-info" && selectedWorkshop && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 supporter-modal-overlay animate-fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 supporter-modal-overlay animate-fade-in" data-lenis-prevent>
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200">
             <div className="flex items-center justify-between mb-3">
               <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#eaf6ee] text-[#0e632d] border border-[#b8e2c5]">
@@ -1922,7 +2113,7 @@ export default function SupporterDashboard() {
 
       {/* 5. CAMPAIGN INFO MODAL */}
       {activeModal === "campaign-info" && selectedCampaign && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 supporter-modal-overlay animate-fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 supporter-modal-overlay animate-fade-in" data-lenis-prevent>
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-hairline max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">

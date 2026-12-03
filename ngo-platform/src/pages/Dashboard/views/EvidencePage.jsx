@@ -20,7 +20,6 @@ export default function EvidencePage({ campaigns, onNavCampaign }) {
       <div className="page-head">
         <div>
           <h1>Evidence</h1>
-          <div className="page-sub">All supporting documentation uploaded across campaigns — organised, not guaranteed proof.</div>
         </div>
       </div>
 

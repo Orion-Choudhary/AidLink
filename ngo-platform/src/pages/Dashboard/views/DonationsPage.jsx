@@ -50,9 +50,6 @@ export default function DonationsPage({ campaigns = [], donations = [], onNavCam
       <div className="page-head">
         <div>
           <h1>Donations &amp; Contributions</h1>
-          <div className="page-sub">
-            Track and verify all funds received — categorized by specific emergency relief campaigns and direct organisational support.
-          </div>
         </div>
       </div>
 

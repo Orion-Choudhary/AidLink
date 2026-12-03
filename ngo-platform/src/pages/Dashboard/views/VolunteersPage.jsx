@@ -10,6 +10,30 @@ export default function VolunteersPage({ campaigns, onNavCampaign, onDecideVolun
   const [campaignFilter, setCampaignFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [selectedVolunteer, setSelectedVolunteer] = useState(null);
+  const [aiRankings, setAiRankings] = useState({ volunteers: {}, offers: {} });
+  const [rankBusy, setRankBusy] = useState(false);
+
+  const handleAiRank = async () => {
+    setRankBusy(true);
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${API_BASE}/api/ai/volunteers/rank`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'AI ranking failed');
+      const vMap = {};
+      (data.volunteerRankings || []).forEach((r) => { vMap[r.id] = r; });
+      const oMap = {};
+      (data.offerRankings || []).forEach((r) => { oMap[r.id] = r; });
+      setAiRankings({ volunteers: vMap, offers: oMap });
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setRankBusy(false);
+    }
+  };
 
   const allVolunteers = campaigns.flatMap(c => 
     (c.volunteers || []).map(v => ({ 
@@ -41,8 +65,10 @@ export default function VolunteersPage({ campaigns, onNavCampaign, onDecideVolun
       <div className="page-head">
         <div>
           <h1>Volunteers</h1>
-          <div className="page-sub">Applications, supporting documents, and participation across every campaign.</div>
         </div>
+        <button className="btn btn-secondary btn-sm" onClick={handleAiRank} disabled={rankBusy}>
+          {rankBusy ? 'Ranking...' : 'AI Match & Rank'}
+        </button>
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', marginBottom: '16px', flexWrap: 'wrap' }}>
@@ -168,6 +194,11 @@ export default function VolunteersPage({ campaigns, onNavCampaign, onDecideVolun
                           {Array.isArray(v.skills) ? v.skills.join(', ') : v.skills}
                         </div>
                       )}
+                      {aiRankings.volunteers[v.id] && (
+                        <div style={{ marginTop: '4px', fontSize: '11px', color: '#0e632d', background: '#f0fdf4', padding: '3px 6px', borderRadius: '6px', border: '1px solid #bbf7d0' }}>
+                          <strong>Fit {aiRankings.volunteers[v.id].fitScore}%</strong> · {aiRankings.volunteers[v.id].reason}
+                        </div>
+                      )}
                     </td>
                     <td className="mono">{fmtDate(v.appliedOn || v.applied_on)}</td>
                     <td className="mono">{v.hoursLogged || v.hours_logged || 0}</td>
@@ -281,6 +312,11 @@ export default function VolunteersPage({ campaigns, onNavCampaign, onDecideVolun
 
                 <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--ink)' }}>{offer.title}</div>
                 <div style={{ fontSize: '12.5px', color: 'var(--ink-soft)', lineHeight: 1.45 }}>{offer.description}</div>
+                {aiRankings.offers[offer.id] && (
+                  <div style={{ fontSize: '11.5px', color: '#0e632d', background: '#f0fdf4', padding: '6px 8px', borderRadius: '6px', border: '1px solid #bbf7d0' }}>
+                    <strong>Fit {aiRankings.offers[offer.id].fitScore}%</strong> ({aiRankings.offers[offer.id].recommendedCampaign}): {aiRankings.offers[offer.id].reason}
+                  </div>
+                )}
 
                 <div style={{ fontSize: '12px', color: 'var(--ink-soft)', borderTop: '1px solid var(--line)', paddingTop: '8px', marginTop: 'auto' }}>
                   <div><strong>From:</strong> {offer.sender_name} ({offer.sender_email})</div>

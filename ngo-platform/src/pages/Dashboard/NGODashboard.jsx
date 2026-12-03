@@ -563,12 +563,13 @@ export default function NGODashboard({ initialCampaignId }) {
     }
   };
 
-  const handleGenerateImpactReport = async (cid) => {
+  const handleGenerateImpactReport = async (cid, aiDraft = null) => {
     const campaign = campaigns.find(c => c.id === cid);
     if (!campaign) return;
     
-    const title = `${campaign.name} — Impact Summary`;
+    const title = aiDraft?.title || `${campaign.name} — Impact Summary`;
     const period = `${campaign.start_date || 'Start'} – Present`;
+    const executive_summary = aiDraft?.executive_summary || null;
 
     try {
       const token = localStorage.getItem('token');
@@ -578,7 +579,7 @@ export default function NGODashboard({ initialCampaignId }) {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ title, period })
+        body: JSON.stringify({ title, period, executive_summary })
       });
 
       if (response.ok) {
@@ -730,7 +731,7 @@ export default function NGODashboard({ initialCampaignId }) {
   };
 
   return (
-    <div id="appshell">
+    <div id="appshell" className="ngo-shell">
       <Sidebar 
         currentView={route.view}
         onNav={handleNav}
@@ -744,6 +745,8 @@ export default function NGODashboard({ initialCampaignId }) {
       <div id="main">
         <Topbar 
           org={displayOrg}
+          currentView={route.view}
+          currentCampaignName={currentCampaign?.name}
           notifications={notifications}
           onDismissNotification={handleDismissNotification}
           onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
@@ -762,12 +765,15 @@ export default function NGODashboard({ initialCampaignId }) {
             <>
               {route.view === "overview" && (
                 <Overview 
+                  org={displayOrg}
                   campaigns={campaigns}
                   volunteers={allVolunteers}
                   expenses={allExpenses}
+                  donations={ngoDonations}
                   notifications={notifications}
                   onNav={handleNav}
                   onNavCampaign={handleNavCampaign}
+                  onOpenNewWorkshopModal={() => setActiveModal('new-workshop')}
                   onShowToast={showToast}
                 />
               )}
@@ -801,6 +807,7 @@ export default function NGODashboard({ initialCampaignId }) {
               onDecideVolunteer={handleDecideVolunteer}
               serviceOffers={serviceOffers}
               onRespondServiceOffer={handleRespondServiceOffer}
+              onRefreshCampaigns={fetchCampaigns}
               onShowToast={showToast}
             />
           )}
@@ -963,6 +970,7 @@ export default function NGODashboard({ initialCampaignId }) {
 
       {activeModal === 'new-update' && (
         <NewUpdateModal 
+          campaignId={route.campaignId}
           onClose={() => setActiveModal(null)}
           onSubmit={handlePublishUpdate}
         />

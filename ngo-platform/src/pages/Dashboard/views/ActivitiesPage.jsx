@@ -24,7 +24,6 @@ export default function ActivitiesPage({ campaigns, onNavCampaign }) {
       <div className="page-head">
         <div>
           <h1>Activities</h1>
-          <div className="page-sub">Relief activities and their schedule across every campaign.</div>
         </div>
       </div>
       <div className="pillrow" style={{ marginBottom: '16px' }}>

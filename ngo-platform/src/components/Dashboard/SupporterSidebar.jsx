@@ -1,26 +1,27 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard,
+  LayoutGrid,
   Compass,
   GraduationCap,
-  ClipboardList,
-  ListChecks,
-  Sparkles,
+  FileText,
+  CalendarCheck2,
   HeartHandshake,
+  Sparkles,
   History,
   MessageSquare,
   Settings,
   LogOut,
-  Home
+  Globe,
+  X,
 } from "lucide-react";
 
 export const SUPPORTER_NAV_ITEMS = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "overview", label: "Overview", icon: LayoutGrid },
   { id: "discover", label: "Discover Campaigns", icon: Compass },
   { id: "workshops", label: "Workshops", icon: GraduationCap },
-  { id: "applications", label: "Applications", icon: ClipboardList },
-  { id: "commitments", label: "Commitments", icon: ListChecks },
+  { id: "applications", label: "Applications", icon: FileText },
+  { id: "commitments", label: "Commitments", icon: CalendarCheck2 },
   { id: "donations", label: "Donations", icon: HeartHandshake },
   { id: "impact", label: "My Impact", icon: Sparkles },
   { id: "history", label: "Activity History", icon: History },
@@ -28,7 +29,15 @@ export const SUPPORTER_NAV_ITEMS = [
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
-export default function SupporterSidebar({ activeTab, onSelectTab, isOpen, onClose, supporterName }) {
+export default function SupporterSidebar({
+  activeTab,
+  onSelectTab,
+  isOpen,
+  onClose,
+  supporterName,
+  campaignsCount = 0,
+  pendingApplicationsCount = 0,
+}) {
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -40,7 +49,6 @@ export default function SupporterSidebar({ activeTab, onSelectTab, isOpen, onClo
 
   return (
     <>
-      {/* Mobile Backdrop */}
       <div
         id="sidebar-scrim"
         style={{ display: isOpen ? "block" : "none" }}
@@ -48,22 +56,43 @@ export default function SupporterSidebar({ activeTab, onSelectTab, isOpen, onClo
       />
 
       <aside id="sidebar" className={isOpen ? "open" : ""}>
-        {/* Brand Header */}
-        <div className="brand">
-          <Link to="/" className="brand-mark" style={{ textDecoration: 'none' }}>
+        <div
+          className="brand"
+          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}
+        >
+          <Link to="/" className="brand-mark" style={{ textDecoration: "none", minWidth: 0 }}>
             <div className="brand-logo">A</div>
-            <div>
+            <div style={{ minWidth: 0 }}>
               <div className="brand-name">AidLink</div>
-              <div className="brand-org">{supporterName || "Supporter Portal"}</div>
+              <div className="brand-org" title={supporterName}>
+                {supporterName || "Volunteer Portal"}
+              </div>
             </div>
           </Link>
+          {isOpen && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close navigation"
+              className="icon-btn"
+              style={{ flexShrink: 0 }}
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
 
-        {/* Navigation List */}
-        <nav className="mainnav">
+        <nav className="mainnav" aria-label="Volunteer Navigation">
           <div className="nav-section-label">Navigation</div>
           {SUPPORTER_NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-            const isActive = activeTab === id;
+            const isActive = activeTab === id || (id === "settings" && activeTab === "profile");
+            let pill = null;
+            if (id === "discover" && campaignsCount > 0) {
+              pill = <span className="sup-nav-pill forest">{campaignsCount}</span>;
+            }
+            if (id === "applications" && pendingApplicationsCount > 0) {
+              pill = <span className="sup-nav-pill amber">{pendingApplicationsCount}</span>;
+            }
             return (
               <button
                 key={id}
@@ -73,27 +102,30 @@ export default function SupporterSidebar({ activeTab, onSelectTab, isOpen, onClo
                 }}
                 className={`nav-item ${isActive ? "active" : ""}`}
               >
-                <Icon size={17} style={{ opacity: isActive ? 1 : 0.85 }} />
+                <Icon size={16} strokeWidth={1.85} />
                 <span>{label}</span>
+                {pill}
               </button>
             );
           })}
         </nav>
 
-        {/* Footer Actions */}
-        <div className="sidebar-foot" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div className="sidebar-foot" style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
           <Link
             to="/"
-            style={{ color: '#D7E4DF', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}
+            className="nav-item"
+            style={{ textDecoration: "none", marginBottom: 0, fontSize: "13px" }}
           >
-            <Home size={15} />
+            <Globe size={15} strokeWidth={1.85} />
             <span>Public Home</span>
           </Link>
           <button
+            type="button"
             onClick={handleLogout}
-            style={{ background: 'none', border: 'none', color: '#FA8072', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', padding: 0, fontSize: '12px' }}
+            className="nav-item"
+            style={{ marginBottom: 0, fontSize: "13px", color: "var(--danger)" }}
           >
-            <LogOut size={15} />
+            <LogOut size={15} strokeWidth={1.85} style={{ color: "var(--danger)" }} />
             <span>Log out</span>
           </button>
         </div>

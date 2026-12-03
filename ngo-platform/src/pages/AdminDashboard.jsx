@@ -7,6 +7,23 @@ export default function AdminDashboard() {
   const [pendingNgos, setPendingNgos] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  const [kycBusyId, setKycBusyId] = useState(null);
+
+  const handleRunKycCheck = async (ngoId) => {
+    setKycBusyId(ngoId);
+    try {
+      const res = await fetch(`${API_BASE}/api/ai/admin/verify-ngo/${ngoId}`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "KYC check failed");
+      setPendingNgos((prev) =>
+        prev.map((n) => (n.id === ngoId ? { ...n, ai_verification: data.aiVerification } : n))
+      );
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setKycBusyId(null);
+    }
+  };
 
   const fetchPendingNgos = async () => {
     try {
@@ -80,9 +97,26 @@ export default function AdminDashboard() {
                       📄 View Supporting Doc
                     </a>
                   </div>
+
+                  {ngo.ai_verification && (
+                    <div className="mt-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-slate-800 space-y-1">
+                      <div className="font-bold text-emerald-800">
+                        Gemini KYC Score: {ngo.ai_verification.readinessScore}% · Confidence {ngo.ai_verification.confidence}
+                      </div>
+                      <div>Extracted: <strong>{ngo.ai_verification.extractedOrgName}</strong> ({ngo.ai_verification.extractedDarpanId})</div>
+                      <div className="text-slate-600">{ngo.ai_verification.recommendation}</div>
+                    </div>
+                  )}
                 </div>
 
-                <div className="flex gap-3 w-full md:w-auto">
+                <div className="flex flex-wrap gap-2 w-full md:w-auto">
+                  <button
+                    onClick={() => handleRunKycCheck(ngo.id)}
+                    disabled={kycBusyId === ngo.id}
+                    className="flex-1 md:flex-none px-3.5 py-2 bg-slate-900 text-white text-sm font-medium rounded-lg hover:bg-slate-800 transition cursor-pointer disabled:opacity-50"
+                  >
+                    {kycBusyId === ngo.id ? "Checking..." : "AI KYC Check"}
+                  </button>
                   <button 
                     onClick={() => handleStatusUpdate(ngo.id, 'APPROVED')}
                     className="flex-1 md:flex-none px-4 py-2 bg-emerald-600 text-white text-sm font-medium rounded-lg hover:bg-emerald-700 transition"

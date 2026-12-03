@@ -23,6 +23,7 @@ app.use('/api/volunteers', require('./routes/volunteerRoutes'));
 app.use('/api', require('./routes/expenseRoutes')); // Mounted at /api for /campaigns/:campaignId/expenses
 app.use('/api/feedback', require('./routes/feedbackRoutes'));
 app.use('/api/live-hazards', require('./routes/liveHazardRoutes'));
+app.use('/api/ai', require('./routes/aiRoutes'));
 
 // Basic test route
 app.get('/', (req, res) => {

@@ -327,12 +327,12 @@ exports.addUpdate = async (req, res) => {
 
 exports.generateImpactReport = async (req, res) => {
   const { id } = req.params;
-  const { title, period } = req.body;
+  const { title, period, executive_summary } = req.body;
   try {
     const result = await pool.query(
-      `INSERT INTO impact_reports (campaign_id, title, period, status, published_on) 
-       VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP) RETURNING *`,
-      [id, title, period, 'published']
+      `INSERT INTO impact_reports (campaign_id, title, period, status, executive_summary, published_on) 
+       VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP) RETURNING *`,
+      [id, title, period, 'published', executive_summary || null]
     );
     await logAudit(id, 'You', 'Published Impact Report', title);
     res.status(201).json(result.rows[0]);

@@ -12,7 +12,6 @@ export default function ReportsPage({ campaigns, onViewImpactReport, onNavCampai
       <div className="page-head">
         <div>
           <h1>Reports</h1>
-          <div className="page-sub">Structured impact reports generated and published from campaign data.</div>
         </div>
       </div>
 

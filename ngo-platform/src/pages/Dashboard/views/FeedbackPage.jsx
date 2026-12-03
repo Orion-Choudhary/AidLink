@@ -16,7 +16,6 @@ export default function FeedbackPage({ feedbackList, campaigns }) {
       <div className="page-head">
         <div>
           <h1>Feedback</h1>
-          <div className="page-sub">Feedback from verified interactions only — volunteers and beneficiary representatives directly involved in a campaign.</div>
         </div>
       </div>
 

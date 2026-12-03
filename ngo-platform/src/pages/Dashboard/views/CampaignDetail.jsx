@@ -35,6 +35,7 @@ export default function CampaignDetail({
   onGenerateImpactReport,
   onViewImpactReport,
   onDecideVolunteer,
+  onRefreshCampaigns,
   onShowToast
 }) {
   if (!campaign) {
@@ -50,6 +51,52 @@ export default function CampaignDetail({
 
   const currentTab = activeTab || "chain";
   const [selectedVolunteer, setSelectedVolunteer] = useState(null);
+  const [auditingExpenseId, setAuditingExpenseId] = useState(null);
+  const [aiReportBusy, setAiReportBusy] = useState(false);
+
+  const handleAiAuditExpense = async (expenseId, file = null) => {
+    setAuditingExpenseId(expenseId);
+    try {
+      const token = localStorage.getItem('token');
+      const fd = new FormData();
+      if (file) fd.append('receipt', file);
+      const res = await fetch(`${API_BASE}/api/ai/expenses/${expenseId}/audit`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'AI audit failed.');
+      onShowToast?.(`Gemini Audit: ${data.audit.statusLabel} (${data.audit.auditScore}%)`);
+      if (onRefreshCampaigns) await onRefreshCampaigns();
+    } catch (err) {
+      onShowToast?.(err.message);
+    } finally {
+      setAuditingExpenseId(null);
+    }
+  };
+
+  const handleAiGenerateImpactReport = async () => {
+    if (aiReportBusy) return;
+    setAiReportBusy(true);
+    try {
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${API_BASE}/api/ai/campaigns/${campaign.id}/draft-content`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const draft = await res.json();
+      if (!res.ok) throw new Error(draft.error || 'AI report draft failed.');
+      await onGenerateImpactReport(campaign.id, {
+        title: draft.reportTitle || `${campaign.name} — Audited Impact Summary`,
+        executive_summary: [draft.executiveSummary, draft.utilizationHighlight].filter(Boolean).join('\n\n'),
+      });
+    } catch (err) {
+      onShowToast?.(err.message);
+    } finally {
+      setAiReportBusy(false);
+    }
+  };
 
   const totalDonations = (campaign.donations || []).reduce((s, d) => s + (Number(d.amount) || 0), 0);
   const totalExpenses = (campaign.expenses || []).reduce((s, e) => s + (Number(e.amount) || 0), 0);
@@ -498,7 +545,27 @@ export default function CampaignDetail({
                           </button>
                         )}
                       </td>
-                      <td><StatusBadge status={e.status} /></td>
+                      <td>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                          <StatusBadge status={e.status} />
+                          {e.ai_audit ? (
+                            <span className="badge" style={{ fontSize: '10.5px', background: e.ai_audit.statusLabel === 'AI Verified Match' ? '#ecfdf5' : '#fef3c7', color: e.ai_audit.statusLabel === 'AI Verified Match' ? '#065f46' : '#92400e' }}>
+                              {e.ai_audit.statusLabel} ({e.ai_audit.auditScore}%)
+                            </span>
+                          ) : (
+                            <label className="btn btn-secondary btn-sm" style={{ fontSize: '11px', padding: '2px 8px', cursor: 'pointer' }}>
+                              {auditingExpenseId === e.id ? 'Auditing...' : 'AI Audit'}
+                              <input
+                                type="file"
+                                accept="image/*,.pdf"
+                                style={{ display: 'none' }}
+                                disabled={auditingExpenseId === e.id}
+                                onChange={(ev) => handleAiAuditExpense(e.id, ev.target.files?.[0] || null)}
+                              />
+                            </label>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -591,9 +658,14 @@ export default function CampaignDetail({
         <div>
           <div className="section-title-row">
             <div className="card-title">Campaign impact report</div>
-            <button className="btn btn-primary btn-sm" onClick={() => onGenerateImpactReport(campaign.id)}>
-              <Icon name="plus" /> Generate &amp; publish report
-            </button>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button className="btn btn-secondary btn-sm" onClick={handleAiGenerateImpactReport} disabled={aiReportBusy}>
+                {aiReportBusy ? 'Synthesizing...' : 'AI Generate & Publish'}
+              </button>
+              <button className="btn btn-primary btn-sm" onClick={() => onGenerateImpactReport(campaign.id)}>
+                <Icon name="plus" /> Generate &amp; publish report
+              </button>
+            </div>
           </div>
           {campaign.impactReports.filter(r => r.status === "published").length === 0 ? (
             <div className="empty">

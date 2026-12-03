@@ -627,7 +627,7 @@ function NgoDirectoryDetailModal({ ngo, onClose, onOfferService }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto" data-lenis-prevent>
       {/* Backdrop */}
       <div
         onClick={onClose}
@@ -635,7 +635,7 @@ function NgoDirectoryDetailModal({ ngo, onClose, onOfferService }) {
       />
 
       {/* Modal Card */}
-      <div className="relative bg-white rounded-3xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-gray-200 z-10 animate-in fade-in zoom-in-95 duration-200">
+      <div className="relative bg-white rounded-3xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-gray-200 z-10 animate-in fade-in zoom-in-95 duration-200" data-lenis-prevent>
         {/* Modal Header */}
         <div className="p-6 sm:p-8 bg-gradient-to-b from-green-50/80 via-white to-white border-b border-gray-100 text-gray-900 relative">
           <button
