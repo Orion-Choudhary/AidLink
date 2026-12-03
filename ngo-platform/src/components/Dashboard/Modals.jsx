@@ -513,7 +513,7 @@ export function NewExpenseModal({ onClose, onSubmit }) {
       if (data.vendor) setVendor(data.vendor);
       if (data.expense_date && /^\d{4}-\d{2}-\d{2}$/.test(data.expense_date)) setDate(data.expense_date);
       if (data.note) setNote(data.note);
-      setAiStatus('Fields auto-filled by Gemini Vision.');
+      setAiStatus('Fields auto-filled from receipt.');
     } catch (err) {
       setAiStatus(err.message);
     } finally {
@@ -537,7 +537,7 @@ export function NewExpenseModal({ onClose, onSubmit }) {
       <div style={{ padding: '10px 12px', marginBottom: '14px', borderRadius: 'var(--radius-m)', border: '1px dashed #10b981', background: '#f0fdf4' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
           <div style={{ fontSize: '12px', color: '#0e632d', fontWeight: 600 }}>
-            Gemini Receipt OCR — upload bill image/PDF to auto-fill
+            Receipt OCR — upload bill image/PDF to auto-fill
           </div>
           <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
             {aiBusy ? 'Scanning...' : 'Scan Receipt'}
@@ -671,7 +671,7 @@ export function NewUpdateModal({ campaignId, onClose, onSubmit }) {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '12px', padding: '8px 10px', borderRadius: 'var(--radius-m)', background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
           <span style={{ fontSize: '12px', color: '#0e632d', fontWeight: 600 }}>Synthesize update from live campaign telemetry</span>
           <button type="button" className="btn btn-secondary btn-sm" onClick={handleDraftWithGemini} disabled={aiBusy}>
-            {aiBusy ? 'Drafting...' : 'Draft with Gemini'}
+            {aiBusy ? 'Drafting...' : 'AI Draft'}
           </button>
         </div>
       )}
@@ -777,7 +777,7 @@ export function ViewImpactReportModal({ report, campaign, org, onClose }) {
       {/* AI Executive Summary (if synthesized by Gemini) */}
       {(report?.executive_summary || report?.executiveSummary) && (
         <div className="field-group" style={{ marginBottom: '14px' }}>
-          <label className="field-label" style={{ fontWeight: 700, color: '#0e632d' }}>Gemini Verified Executive Summary</label>
+          <label className="field-label" style={{ fontWeight: 700, color: '#0e632d' }}>Verified Executive Summary</label>
           <p style={{ fontSize: '13px', color: 'var(--ink)', lineHeight: 1.6, background: '#f0fdf4', padding: '12px', borderRadius: 'var(--radius-s)', border: '1px solid #bbf7d0', whiteSpace: 'pre-line' }}>
             {report.executive_summary || report.executiveSummary}
           </p>

@@ -101,7 +101,7 @@ export default function AdminDashboard() {
                   {ngo.ai_verification && (
                     <div className="mt-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-slate-800 space-y-1">
                       <div className="font-bold text-emerald-800">
-                        Gemini KYC Score: {ngo.ai_verification.readinessScore}% · Confidence {ngo.ai_verification.confidence}
+                        AI KYC Score: {ngo.ai_verification.readinessScore}% · Confidence {ngo.ai_verification.confidence}
                       </div>
                       <div>Extracted: <strong>{ngo.ai_verification.extractedOrgName}</strong> ({ngo.ai_verification.extractedDarpanId})</div>
                       <div className="text-slate-600">{ngo.ai_verification.recommendation}</div>

@@ -67,7 +67,7 @@ export default function CampaignDetail({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'AI audit failed.');
-      onShowToast?.(`Gemini Audit: ${data.audit.statusLabel} (${data.audit.auditScore}%)`);
+      onShowToast?.(`AI Audit: ${data.audit.statusLabel} (${data.audit.auditScore}%)`);
       if (onRefreshCampaigns) await onRefreshCampaigns();
     } catch (err) {
       onShowToast?.(err.message);

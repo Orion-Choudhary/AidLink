@@ -91,7 +91,7 @@ exports.auditExpenseReceipt = async (req, res) => {
       `INSERT INTO audit_logs (campaign_id, actor, action, detail) VALUES ($1, $2, $3, $4)`,
       [
         expense.campaign_id,
-        'Gemini Decision Audit',
+        'AI Receipt Audit',
         `Expense #${expenseId}: ${audit.statusLabel}`,
         `Match Score: ${audit.auditScore}% (Confidence: ${audit.confidence}) for ${expense.vendor}`,
       ]
