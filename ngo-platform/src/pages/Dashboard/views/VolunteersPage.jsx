@@ -5,7 +5,7 @@ import { VolunteerProfileModal } from '../../../components/Dashboard/Modals';
 import { fmtDate, initials } from '../../../data/mockData';
 import { API_BASE } from '../../../config/api';
 
-export default function VolunteersPage({ campaigns, onNavCampaign, onDecideVolunteer }) {
+export default function VolunteersPage({ campaigns, onNavCampaign, onDecideVolunteer, serviceOffers = [], onRespondServiceOffer }) {
   const [statusFilter, setStatusFilter] = useState('all');
   const [campaignFilter, setCampaignFilter] = useState('all');
   const [query, setQuery] = useState('');
@@ -250,6 +250,72 @@ export default function VolunteersPage({ campaigns, onNavCampaign, onDecideVolun
           }}
         />
       )}
+
+      {/* Incoming Service & Camp Teaching Offers */}
+      <div style={{ marginTop: '32px' }}>
+        <div className="page-head" style={{ marginBottom: '12px' }}>
+          <div>
+            <h2 style={{ fontSize: '18px', fontWeight: 700, margin: 0 }}>
+              Incoming Service &amp; Teaching Offers ({serviceOffers.length})
+            </h2>
+            <div className="page-sub">
+              Volunteers and community members offering classes, medical skills, or camp support directly to your organization.
+            </div>
+          </div>
+        </div>
+
+        {serviceOffers.length === 0 ? (
+          <div className="card" style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-soft)', fontSize: '13px' }}>
+            No incoming service offers yet. Anyone can submit one from your public NGO Directory card.
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '14px' }}>
+            {serviceOffers.map((offer) => (
+              <div key={offer.id} className="card" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                  <span className="badge" style={{ background: '#eaf6ee', color: '#0e632d', fontSize: '11px', fontWeight: 700 }}>
+                    {offer.service_category}
+                  </span>
+                  <StatusBadge status={offer.status === 'accepted' ? 'active' : offer.status === 'declined' ? 'rejected' : 'pending'} />
+                </div>
+
+                <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--ink)' }}>{offer.title}</div>
+                <div style={{ fontSize: '12.5px', color: 'var(--ink-soft)', lineHeight: 1.45 }}>{offer.description}</div>
+
+                <div style={{ fontSize: '12px', color: 'var(--ink-soft)', borderTop: '1px solid var(--line)', paddingTop: '8px', marginTop: 'auto' }}>
+                  <div><strong>From:</strong> {offer.sender_name} ({offer.sender_email})</div>
+                  {offer.sender_phone && <div><strong>Phone:</strong> {offer.sender_phone}</div>}
+                  {offer.availability && <div><strong>Availability:</strong> {offer.availability}</div>}
+                  {offer.preferred_city && <div><strong>City:</strong> {offer.preferred_city}</div>}
+                </div>
+
+                {onRespondServiceOffer && (
+                  <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
+                    {offer.status !== 'accepted' && (
+                      <button
+                        className="btn btn-primary btn-sm"
+                        style={{ flex: 1 }}
+                        onClick={() => onRespondServiceOffer(offer.id, 'accepted')}
+                      >
+                        Accept
+                      </button>
+                    )}
+                    {offer.status !== 'declined' && (
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        style={{ flex: 1 }}
+                        onClick={() => onRespondServiceOffer(offer.id, 'declined')}
+                      >
+                        Decline
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

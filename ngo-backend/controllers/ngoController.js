@@ -1,4 +1,6 @@
 const pool = require('../config/db');
+const jwt = require('jsonwebtoken');
+const { sendServiceOfferEmail } = require('../services/emailService');
 
 exports.getNgoProfile = async (req, res) => {
   try {
@@ -239,5 +241,158 @@ exports.getNgoDirectory = async (req, res) => {
   } catch (err) {
     console.error('Error fetching NGO directory:', err.message);
     res.status(500).json({ error: 'Failed to load NGO directory.' });
+  }
+};
+
+exports.createServiceOffer = async (req, res) => {
+  try {
+    const ngoId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(ngoId)) {
+      return res.status(400).json({ error: 'Invalid NGO ID.' });
+    }
+
+    const {
+      senderName,
+      senderEmail,
+      senderPhone,
+      serviceCategory,
+      title,
+      description,
+      availability,
+      preferredCity
+    } = req.body;
+
+    if (!senderName?.trim() || !senderEmail?.trim() || !serviceCategory?.trim() || !title?.trim() || !description?.trim()) {
+      return res.status(400).json({ error: 'Name, email, category, title, and description are required.' });
+    }
+
+    const ngoRes = await pool.query(
+      `SELECT id, org_name, email FROM ngos WHERE id = $1 AND verification_status = 'APPROVED'`,
+      [ngoId]
+    );
+    if (ngoRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Approved NGO not found.' });
+    }
+    const ngo = ngoRes.rows[0];
+
+    // Attach supporter_id if a valid supporter Bearer token was sent
+    let supporterId = null;
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      try {
+        const decoded = jwt.verify(authHeader.split(' ')[1], process.env.JWT_SECRET);
+        if (decoded?.role === 'SUPPORTER' && decoded?.id) {
+          supporterId = decoded.id;
+        }
+      } catch (_) {
+        // Public submission continues even if token is absent/expired
+      }
+    }
+
+    const insertRes = await pool.query(
+      `INSERT INTO ngo_service_offers (
+        ngo_id, supporter_id, sender_name, sender_email, sender_phone,
+        service_category, title, description, availability, preferred_city
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+      RETURNING *`,
+      [
+        ngoId,
+        supporterId,
+        senderName.trim(),
+        senderEmail.trim(),
+        senderPhone ? senderPhone.trim() : null,
+        serviceCategory.trim(),
+        title.trim(),
+        description.trim(),
+        availability ? availability.trim() : null,
+        preferredCity ? preferredCity.trim() : null
+      ]
+    );
+
+    const offer = insertRes.rows[0];
+
+    // Non-blocking email notification to the NGO
+    sendServiceOfferEmail({
+      toEmail: ngo.email,
+      subject: `New Service Offer for ${ngo.org_name}: ${offer.title}`,
+      heading: `${offer.sender_name} offered a skill / camp service`,
+      bodyLines: [
+        `<strong>Category:</strong> ${offer.service_category}`,
+        `<strong>Title:</strong> ${offer.title}`,
+        `<strong>Details:</strong> ${offer.description}`,
+        offer.availability ? `<strong>Availability:</strong> ${offer.availability}` : '',
+        offer.preferred_city ? `<strong>Preferred City:</strong> ${offer.preferred_city}` : '',
+        `<strong>Contact:</strong> ${offer.sender_email}${offer.sender_phone ? ' · ' + offer.sender_phone : ''}`,
+        `Log in to your AidLink NGO Dashboard → Volunteers to accept or respond.`
+      ].filter(Boolean)
+    });
+
+    res.status(201).json({
+      message: 'Service offer submitted to NGO.',
+      offer
+    });
+  } catch (err) {
+    console.error('Error creating service offer:', err.message);
+    res.status(500).json({ error: 'Failed to submit service offer.' });
+  }
+};
+
+exports.getNgoServiceOffers = async (req, res) => {
+  try {
+    const ngoId = req.user.id;
+    const result = await pool.query(
+      `SELECT * FROM ngo_service_offers WHERE ngo_id = $1 ORDER BY created_at DESC`,
+      [ngoId]
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error('Error fetching NGO service offers:', err.message);
+    res.status(500).json({ error: 'Failed to load service offers.' });
+  }
+};
+
+exports.updateServiceOfferStatus = async (req, res) => {
+  try {
+    const ngoId = req.user.id;
+    const offerId = parseInt(req.params.offerId, 10);
+    const { status, ngoNote } = req.body;
+
+    if (!['accepted', 'declined', 'pending'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid status.' });
+    }
+
+    const upd = await pool.query(
+      `UPDATE ngo_service_offers
+       SET status = $1, ngo_note = COALESCE($2, ngo_note)
+       WHERE id = $3 AND ngo_id = $4
+       RETURNING *`,
+      [status, ngoNote || null, offerId, ngoId]
+    );
+
+    if (upd.rows.length === 0) {
+      return res.status(404).json({ error: 'Service offer not found.' });
+    }
+
+    const offer = upd.rows[0];
+    const ngoRes = await pool.query(`SELECT org_name FROM ngos WHERE id = $1`, [ngoId]);
+    const orgName = ngoRes.rows[0]?.org_name || 'Partner NGO';
+
+    if (status === 'accepted' || status === 'declined') {
+      sendServiceOfferEmail({
+        toEmail: offer.sender_email,
+        subject: `${orgName} ${status} your service offer: ${offer.title}`,
+        heading: `Your service offer was ${status}`,
+        bodyLines: [
+          `<strong>Organization:</strong> ${orgName}`,
+          `<strong>Offer:</strong> ${offer.title} (${offer.service_category})`,
+          offer.ngo_note ? `<strong>Note from NGO:</strong> ${offer.ngo_note}` : ''
+        ].filter(Boolean)
+      });
+    }
+
+    res.json(offer);
+  } catch (err) {
+    console.error('Error updating service offer:', err.message);
+    res.status(500).json({ error: 'Failed to update service offer.' });
   }
 };

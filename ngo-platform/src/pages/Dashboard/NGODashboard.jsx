@@ -54,6 +54,7 @@ export default function NGODashboard({ initialCampaignId }) {
   const [campaigns, setCampaigns] = useState([]);
   const [workshops, setWorkshops] = useState([]);
   const [ngoDonations, setNgoDonations] = useState([]);
+  const [serviceOffers, setServiceOffers] = useState([]);
   const [feedbackList, setFeedbackList] = useState(INITIAL_FEEDBACK);
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
 
@@ -157,6 +158,45 @@ export default function NGODashboard({ initialCampaignId }) {
     }
   };
 
+  // Fetch NGO Incoming Service Offers
+  const fetchServiceOffers = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) return;
+      const response = await fetch(`${API_ROOT}/ngos/service-offers`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setServiceOffers(Array.isArray(data) ? data : []);
+      }
+    } catch (error) {
+      console.error("Error fetching service offers:", error);
+    }
+  };
+
+  const handleRespondServiceOffer = async (offerId, status, ngoNote = '') => {
+    try {
+      const token = localStorage.getItem('token');
+      if (!token) return;
+      const response = await fetch(`${API_ROOT}/ngos/service-offers/${offerId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ status, ngoNote })
+      });
+      if (response.ok) {
+        const updated = await response.json();
+        setServiceOffers(prev => prev.map(o => o.id === offerId ? updated : o));
+        showToast(`Service offer ${status}.`);
+      }
+    } catch (error) {
+      console.error("Error updating service offer:", error);
+    }
+  };
+
   // Coordinated Initial Load with Smooth Skeleton Shimmer Transition
   useEffect(() => {
     let isMounted = true;
@@ -167,7 +207,8 @@ export default function NGODashboard({ initialCampaignId }) {
           fetchProfile(),
           fetchCampaigns(),
           fetchDonations(),
-          fetchWorkshops()
+          fetchWorkshops(),
+          fetchServiceOffers()
         ]);
       } catch (err) {
         console.error("Error loading NGO dashboard data:", err);
@@ -758,6 +799,8 @@ export default function NGODashboard({ initialCampaignId }) {
               onGenerateImpactReport={handleGenerateImpactReport}
               onViewImpactReport={handleViewImpactReport}
               onDecideVolunteer={handleDecideVolunteer}
+              serviceOffers={serviceOffers}
+              onRespondServiceOffer={handleRespondServiceOffer}
               onShowToast={showToast}
             />
           )}
@@ -789,6 +832,8 @@ export default function NGODashboard({ initialCampaignId }) {
               campaigns={campaigns}
               onNavCampaign={handleNavCampaign}
               onDecideVolunteer={handleDecideVolunteer}
+              serviceOffers={serviceOffers}
+              onRespondServiceOffer={handleRespondServiceOffer}
             />
           )}
 

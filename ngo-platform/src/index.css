@@ -2,6 +2,10 @@
 @import "lenis/dist/lenis.css";
 
 @theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
   --color-green-50: #f0f8f2;
   --color-green-100: #d8eedf;
   --color-green-200: #b5dfc2;

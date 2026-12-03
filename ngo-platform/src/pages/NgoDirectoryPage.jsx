@@ -38,6 +38,7 @@ export default function NgoDirectoryPage() {
 
   // Modal state
   const [selectedNgo, setSelectedNgo] = useState(null);
+  const [offerTargetNgo, setOfferTargetNgo] = useState(null);
 
   useEffect(() => {
     fetchNgos();
@@ -540,13 +541,21 @@ export default function NgoDirectoryPage() {
                   </div>
 
                   {/* Card Footer Actions */}
-                  <div className="p-4 bg-white flex items-center gap-3">
+                  <div className="p-4 bg-white flex items-center gap-2">
                     <button
                       onClick={() => setSelectedNgo(ngo)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-xl text-sm font-semibold transition-all shadow-sm"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs sm:text-sm font-semibold transition-all shadow-sm cursor-pointer"
                     >
-                      <span>View Financials & Impact Dossier</span>
+                      <span>View Dossier</span>
                       <ArrowRight className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      onClick={() => setOfferTargetNgo(ngo)}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 rounded-xl text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                      title={`Offer a skill or camp service to ${ngo.name}`}
+                    >
+                      Offer Service
                     </button>
 
                     {ngo.email && (
@@ -571,6 +580,18 @@ export default function NgoDirectoryPage() {
         <NgoDirectoryDetailModal
           ngo={selectedNgo}
           onClose={() => setSelectedNgo(null)}
+          onOfferService={(target) => {
+            setSelectedNgo(null);
+            setOfferTargetNgo(target);
+          }}
+        />
+      )}
+
+      {/* Offer a Service / Teach at a Camp Modal */}
+      {offerTargetNgo && (
+        <ServiceOfferModal
+          ngo={offerTargetNgo}
+          onClose={() => setOfferTargetNgo(null)}
         />
       )}
     </div>
@@ -578,7 +599,7 @@ export default function NgoDirectoryPage() {
 }
 
 // Modal for in-depth profile & financial transparency exploration
-function NgoDirectoryDetailModal({ ngo, onClose }) {
+function NgoDirectoryDetailModal({ ngo, onClose, onOfferService }) {
   if (!ngo) return null;
 
   return (
@@ -851,12 +872,18 @@ function NgoDirectoryDetailModal({ ngo, onClose }) {
             Official Contact: <span className="font-semibold text-gray-800">{ngo.email}</span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <button
               onClick={onClose}
-              className="px-4 py-2 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold rounded-xl transition"
+              className="px-4 py-2 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold rounded-xl transition cursor-pointer"
             >
               Close
+            </button>
+            <button
+              onClick={() => onOfferService(ngo)}
+              className="px-4 py-2 border border-green-200 bg-green-50 hover:bg-green-100 text-green-700 text-xs font-semibold rounded-xl transition cursor-pointer"
+            >
+              Offer a Service
             </button>
             <Link
               to="/#campaigns"
@@ -868,6 +895,233 @@ function NgoDirectoryDetailModal({ ngo, onClose }) {
             </Link>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function ServiceOfferModal({ ngo, onClose }) {
+  const [form, setForm] = useState({
+    senderName: '',
+    senderEmail: '',
+    senderPhone: '',
+    serviceCategory: 'Teaching & Tutoring',
+    title: '',
+    description: '',
+    availability: '',
+    preferredCity: ngo.hq || '',
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    const role = localStorage.getItem('userRole');
+    if (!token || role !== 'SUPPORTER') return;
+    fetch(`${API_BASE}/api/supporters/profile`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data) return;
+        setForm((prev) => ({
+          ...prev,
+          senderName: prev.senderName || data.name || data.fullName || '',
+          senderEmail: prev.senderEmail || data.email || '',
+          preferredCity: prev.preferredCity || data.city || '',
+        }));
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSubmitting(true);
+    try {
+      const token = localStorage.getItem('token');
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const res = await fetch(`${API_BASE}/api/ngos/${ngo.id}/service-offers`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(form),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Unable to submit offer.');
+      setSubmitted(true);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+      onClick={onClose}
+      data-lenis-prevent
+    >
+      <div
+        className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-gray-200 max-h-[90vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+        data-lenis-prevent
+      >
+        <div className="flex items-start justify-between gap-3 mb-4">
+          <div>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-green-700 bg-green-50 border border-green-200 px-2.5 py-0.5 rounded-full">
+              Offer a Service / Teach
+            </span>
+            <h3 className="text-lg font-bold text-gray-900 mt-1.5">
+              Approach {ngo.name}
+            </h3>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {submitted ? (
+          <div className="py-6 text-center space-y-3">
+            <CheckCircle2 className="w-10 h-10 text-green-600 mx-auto" />
+            <h4 className="text-base font-bold text-gray-900">Service Offer Sent!</h4>
+            <p className="text-xs text-gray-600">
+              {ngo.name} has received your offer and will contact you at <span className="font-semibold">{form.senderEmail}</span>.
+            </p>
+            <button
+              onClick={onClose}
+              className="mt-2 px-5 py-2 bg-green-600 hover:bg-green-700 text-white text-xs font-semibold rounded-xl cursor-pointer"
+            >
+              Done
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+            {error && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700">
+                {error}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Your Name *</label>
+                <input
+                  required
+                  value={form.senderName}
+                  onChange={(e) => setForm({ ...form, senderName: e.target.value })}
+                  placeholder="Full name"
+                  className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-green-500"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Email *</label>
+                <input
+                  required
+                  type="email"
+                  value={form.senderEmail}
+                  onChange={(e) => setForm({ ...form, senderEmail: e.target.value })}
+                  placeholder="you@example.com"
+                  className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-green-500"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Service Category *</label>
+                <select
+                  value={form.serviceCategory}
+                  onChange={(e) => setForm({ ...form, serviceCategory: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-green-500"
+                >
+                  <option>Teaching &amp; Tutoring</option>
+                  <option>Medical &amp; First Aid</option>
+                  <option>Trauma Counseling</option>
+                  <option>Vocational Skill Training</option>
+                  <option>Logistics &amp; Tech Support</option>
+                  <option>Other</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Phone (Optional)</label>
+                <input
+                  value={form.senderPhone}
+                  onChange={(e) => setForm({ ...form, senderPhone: e.target.value })}
+                  placeholder="+91 ..."
+                  className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-green-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-gray-700 mb-1">What Can You Offer? *</label>
+              <input
+                required
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                placeholder="e.g., Weekend math & science classes for camp children"
+                className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-green-500"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-gray-700 mb-1">Details &amp; Experience *</label>
+              <textarea
+                required
+                rows={3}
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                placeholder="Describe what you can teach or support, age groups, equipment you bring, etc."
+                className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-green-500"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Availability</label>
+                <input
+                  value={form.availability}
+                  onChange={(e) => setForm({ ...form, availability: e.target.value })}
+                  placeholder="e.g., Weekends, 2 hrs/day"
+                  className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-green-500"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">City / Region</label>
+                <input
+                  value={form.preferredCity}
+                  onChange={(e) => setForm({ ...form, preferredCity: e.target.value })}
+                  placeholder="e.g., New Delhi"
+                  className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-gray-50 focus:outline-none focus:ring-2 focus:ring-green-500"
+                />
+              </div>
+            </div>
+
+            <div className="pt-2 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 border border-gray-200 rounded-xl font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-xl font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {submitting ? 'Sending...' : 'Send Service Offer'}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

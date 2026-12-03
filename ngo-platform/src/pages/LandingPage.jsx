@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Settle } from '@lucasmarkes/hairline/react';
+import { motion, AnimatePresence } from 'motion/react';
 import LandingPageLoader from '../components/LandingPageLoader';
 import ReliefPalletFigure from '../components/ReliefPalletFigure';
 import HairlineFigure from '../components/HairlineFigure';
+import TiltGlowCard from '../components/TiltGlowCard';
 import usePageTitle from '../hooks/usePageTitle';
 import { API_BASE } from '../config/api';
 
@@ -315,106 +317,138 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Make A Difference (Real Campaigns & Workshops) Section */}
-      <section id="campaigns" className="relative py-12 lg:py-16 bg-cover bg-center" style={{ backgroundImage: `url('/make.jpg')` }}>
+      {/* Make A Difference (21st.dev 3D Tilt + Motion Bento Section) */}
+      <section id="campaigns" className="relative py-14 lg:py-20 bg-cover bg-center overflow-hidden" style={{ backgroundImage: `url('/make.jpg')` }}>
         {/* Dark Overlay with subtle green undertone */}
-        <div className="absolute inset-0 bg-gradient-to-b from-black/85 via-emerald-950/80 to-black/90 z-0"></div>
+        <div className="absolute inset-0 bg-gradient-to-b from-black/85 via-emerald-950/85 to-black/92 z-0"></div>
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between mb-8">
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.3 }}
+            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-9"
+          >
             <div>
-              <h2 style={{ color: '#ffffff' }} className="text-3xl md:text-4xl font-extrabold text-white tracking-tight drop-shadow-md">
+              <h2 style={{ color: '#ffffff' }} className="font-display text-3xl md:text-4xl font-bold text-white tracking-tight drop-shadow-md">
                 Make A Difference...
               </h2>
               <p style={{ color: '#ffffff' }} className="text-white text-xs md:text-sm mt-1.5 opacity-90">
                 Real disaster relief initiatives and community workshops organized by registered NGOs on AidLink.
               </p>
             </div>
-          </div>
+          </motion.div>
 
           {isLoading ? (
             <div style={{ color: '#ffffff' }} className="py-12 text-center text-white font-medium">
               Loading active initiatives...
             </div>
           ) : initiatives.length === 0 ? (
-            <div className="p-10 text-center border border-[#b8e2c5]/30 rounded-[10px] bg-black/40 text-white">
+            <div className="p-10 text-center border border-[#b8e2c5]/30 rounded-2xl bg-black/40 backdrop-blur-md text-white">
               <p style={{ color: '#ffffff' }} className="text-base font-semibold text-white">No campaigns or workshops active right now</p>
               <p style={{ color: '#eaf6ee' }} className="text-xs text-[#eaf6ee]/80 mt-1">Freshly published initiatives by verified NGOs will appear here.</p>
             </div>
           ) : (
-            /* 3-Column Responsive Grid with Clean Operational Card Layout */
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 md:gap-6">
-              {initiatives.map((item) => {
-                const isWorkshop = item.type === 'workshop';
-                return (
-                  <div
-                    key={item.id}
-                    onClick={() => setSelectedItem(item)}
-                    className="bg-white p-5 sm:p-6 shadow-sm hover:shadow-md flex flex-col justify-between rounded-[10px] transition-all cursor-pointer border border-[#0e632d]/15 hover:border-[#0e632d]/40 group min-h-[250px] text-gray-900"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-3">
-                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded uppercase tracking-wider bg-[#eaf6ee] text-[#0e632d] border border-[#b8e2c5]/70">
-                          {item.disaster}
-                        </span>
-                        {item.isUrgent && (
-                          <span className="text-[11px] font-semibold px-2.5 py-0.5 bg-red-50 text-red-700 border border-red-200 rounded">
-                            Urgent Priority
-                          </span>
-                        )}
-                      </div>
-
-                      <h3 className="font-bold text-base md:text-lg text-gray-900 mb-1.5 leading-snug group-hover:text-[#0e632d] transition-colors line-clamp-2">
-                        {item.title}
-                      </h3>
-
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-gray-500 mb-3">
-                        <span className="inline-flex items-center gap-1">
-                          <svg className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                          </svg>
-                          <span>{item.region}</span>
-                        </span>
-                        <span className="text-gray-300" aria-hidden="true">•</span>
-                        <span className="font-medium text-[#0e632d]">By {item.org_name}</span>
-                      </div>
-
-                      <p className="text-xs md:text-[13px] text-gray-600 line-clamp-2 mb-4 leading-relaxed">
-                        {item.objective}
-                      </p>
-                    </div>
-
-                    <div className="mt-auto pt-3.5 border-t border-gray-100">
-                      {!isWorkshop && (
-                        <>
-                          <div className="flex justify-between items-center text-xs text-gray-600 mb-1.5 font-medium">
-                            <span className="text-gray-500">Target</span>
-                            <span className="font-semibold text-gray-800">{item.target}</span>
-                          </div>
-                          <div className="w-full bg-gray-100 h-1.5 mb-3.5 rounded-full overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-[#0e632d] transition-all duration-300"
-                              style={{ width: `${item.progress}%` }}
-                            ></div>
-                          </div>
-                        </>
-                      )}
-
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedItem(item);
-                        }}
-                        className="w-full h-10 py-2.5 px-4 text-xs font-semibold rounded-md transition-colors flex items-center justify-center cursor-pointer shadow-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0e632d] text-white bg-[#0e632d] hover:bg-[#0a4d23]"
+            /* Asymmetric Motion Bento Grid with 21st.dev 3D Tilt & Pointer Spotlight Cards */
+            <motion.div layout className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 md:gap-6">
+              <AnimatePresence mode="popLayout">
+                {initiatives.map((item, idx) => {
+                  const isWorkshop = item.type === 'workshop';
+                  return (
+                    <motion.div
+                      key={item.id}
+                      layout
+                      initial={{ opacity: 0, y: 24, scale: 0.97 }}
+                      whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.95 }}
+                      viewport={{ once: true, amount: 0.12 }}
+                      transition={{
+                        duration: 0.45,
+                        delay: Math.min(idx * 0.06, 0.28),
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                    >
+                      <TiltGlowCard
+                        onClick={() => setSelectedItem(item)}
+                        maxTilt={5}
+                        scale={1.015}
+                        glowColor="#10b981"
+                        accentColor="#0e632d"
+                        className="p-5 sm:p-6 cursor-pointer group min-h-[250px] text-gray-900"
                       >
-                        {item.actionLabel}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                        <div className="flex flex-col justify-between h-full">
+                          <div>
+                            <div className="flex items-center justify-between gap-2 mb-3">
+                              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full uppercase tracking-wider bg-[#eaf6ee] text-[#0e632d] border border-[#b8e2c5]/70">
+                                {item.disaster}
+                              </span>
+                              {item.isUrgent && (
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 bg-red-50 text-red-700 border border-red-200 rounded-full">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping" />
+                                  Urgent Priority
+                                </span>
+                              )}
+                            </div>
+
+                            <h3 className="font-bold text-base md:text-lg text-gray-900 mb-1.5 leading-snug group-hover:text-[#0e632d] transition-colors line-clamp-2">
+                              {item.title}
+                            </h3>
+
+                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-gray-500 mb-3">
+                              <span className="inline-flex items-center gap-1">
+                                <svg className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                                <span>{item.region}</span>
+                              </span>
+                              <span className="text-gray-300" aria-hidden="true">•</span>
+                              <span className="font-medium text-[#0e632d]">By {item.org_name}</span>
+                            </div>
+
+                            <p className="text-xs md:text-[13px] text-gray-600 line-clamp-2 mb-4 leading-relaxed">
+                              {item.objective}
+                            </p>
+                          </div>
+
+                          <div className="mt-auto pt-3.5 border-t border-gray-100">
+                            {!isWorkshop && (
+                              <>
+                                <div className="flex justify-between items-center text-xs text-gray-600 mb-1.5 font-medium">
+                                  <span className="text-gray-500">Target</span>
+                                  <span className="font-semibold text-gray-800">{item.target}</span>
+                                </div>
+                                <div className="w-full bg-gray-100 h-1.5 mb-3.5 rounded-full overflow-hidden">
+                                  <motion.div
+                                    className="h-full rounded-full bg-gradient-to-r from-[#0e632d] to-emerald-500"
+                                    initial={{ width: 0 }}
+                                    whileInView={{ width: `${item.progress}%` }}
+                                    viewport={{ once: true }}
+                                    transition={{ duration: 0.9, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                                  />
+                                </div>
+                              </>
+                            )}
+
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedItem(item);
+                              }}
+                              className="w-full h-10 py-2.5 px-4 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0e632d] text-white bg-[#0e632d] hover:bg-[#0a4d23]"
+                            >
+                              <span>{item.actionLabel}</span>
+                              <span className="inline-block transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true">→</span>
+                            </button>
+                          </div>
+                        </div>
+                      </TiltGlowCard>
+                    </motion.div>
+                  );
+                })}
+              </AnimatePresence>
+            </motion.div>
           )}
 
           {/* "More..." Button */}
@@ -439,18 +473,27 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* DETAIL INFO MODAL (Clicking Action Leads to Register Page) */}
-      {selectedItem && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
-          onClick={() => setSelectedItem(null)}
-          data-lenis-prevent
-        >
-          <div
-            className="bg-white max-w-lg w-full p-6 shadow-xl relative border border-gray-200 rounded-[10px] text-left max-h-[90vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
+      {/* DETAIL INFO MODAL (Animated Spring Entrance) */}
+      <AnimatePresence>
+        {selectedItem && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+            onClick={() => setSelectedItem(null)}
             data-lenis-prevent
           >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+              className="bg-white max-w-lg w-full p-6 shadow-2xl relative border border-gray-200 rounded-2xl text-left max-h-[90vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+              data-lenis-prevent
+            >
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-semibold px-2.5 py-1 uppercase tracking-wider rounded bg-[#eaf6ee] text-[#0e632d] border border-[#b8e2c5]/70">
                 {selectedItem.disaster}
@@ -526,9 +569,10 @@ export default function LandingPage() {
                 </div>
               )}
             </div>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 }
