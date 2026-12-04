@@ -76,7 +76,7 @@ function getCampaignAccent(disaster = "") {
   return { bar: "bg-emerald-700", pill: "bg-emerald-50 text-emerald-700 border-emerald-200", fill: "bg-emerald-700" };
 }
 
-function DiscoverCampaignCard({ camp, serverBase, onApplyVolunteer, onDonate }) {
+function DiscoverCampaignCard({ camp, serverBase, applicationStatus, onApplyVolunteer, onDonate }) {
   const [imgFailed, setImgFailed] = useState(false);
   const accent = getCampaignAccent(camp.disaster);
   const progress = Math.min(Math.max(Number(camp.progress) || 0, 0), 100);
@@ -118,9 +118,16 @@ function DiscoverCampaignCard({ camp, serverBase, onApplyVolunteer, onDonate }) 
             <p className="text-xs font-medium text-slate-600 truncate">
               By {camp.org_name || "Verified NGO Partner"}
             </p>
-            <p className="text-xs text-ink-soft flex items-center gap-1 truncate">
-              <MapPin size={12} className="shrink-0 text-slate-400" />
-              <span className="truncate">{camp.region}</span>
+            <p className="text-xs text-ink-soft flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1 truncate">
+                <MapPin size={12} className="shrink-0 text-slate-400" />
+                <span className="truncate">{camp.region}</span>
+              </span>
+              {typeof camp.distance_km === "number" && (
+                <span className="shrink-0 text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[#F5F4EF] border border-hairline text-ink-soft tabular-nums">
+                  {camp.distance_km < 30 ? "Nearby" : `~${camp.distance_km.toLocaleString("en-IN")} km`}
+                </span>
+              )}
             </p>
           </div>
 
@@ -144,13 +151,41 @@ function DiscoverCampaignCard({ camp, serverBase, onApplyVolunteer, onDonate }) 
       </div>
 
       <div className="px-4 py-3 bg-slate-50/60 border-t border-hairline/70 flex items-center gap-2">
-        <button
-          onClick={() => onApplyVolunteer(camp)}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 text-xs font-semibold rounded-lg bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 hover:border-slate-300 transition-colors cursor-pointer"
-        >
-          <User size={14} />
-          Apply as Volunteer
-        </button>
+        {applicationStatus === "pending" ? (
+          <button
+            type="button"
+            disabled
+            className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 text-xs font-semibold rounded-lg bg-amber-50 text-amber-800 border border-amber-200 cursor-not-allowed"
+          >
+            <Clock size={14} />
+            Awaiting Approval
+          </button>
+        ) : applicationStatus === "active" ? (
+          <button
+            type="button"
+            disabled
+            className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 text-xs font-semibold rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 cursor-not-allowed"
+          >
+            <CheckCircle2 size={14} />
+            Approved
+          </button>
+        ) : applicationStatus === "rejected" ? (
+          <button
+            type="button"
+            disabled
+            className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 text-xs font-semibold rounded-lg bg-slate-100 text-slate-500 border border-slate-200 cursor-not-allowed"
+          >
+            Declined
+          </button>
+        ) : (
+          <button
+            onClick={() => onApplyVolunteer(camp)}
+            className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 text-xs font-semibold rounded-lg bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 hover:border-slate-300 transition-colors cursor-pointer"
+          >
+            <User size={14} />
+            Apply as Volunteer
+          </button>
+        )}
         <button
           onClick={() => onDonate(camp)}
           className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 text-xs font-semibold rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 transition-colors shadow-xs cursor-pointer"
@@ -208,6 +243,19 @@ export default function SupporterDashboard() {
   const [selectedNgo, setSelectedNgo] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [pulseFilter, setPulseFilter] = useState("all");
+
+  // Participated activity feedback state
+  const [participatedCampaigns, setParticipatedCampaigns] = useState([]);
+  const [participatedActivities, setParticipatedActivities] = useState([]);
+  const [submittedFeedback, setSubmittedFeedback] = useState([]);
+  const [feedbackTargetKey, setFeedbackTargetKey] = useState("");
+  const [feedbackComment, setFeedbackComment] = useState("");
+  const [feedbackDims, setFeedbackDims] = useState({
+    Coordination: 5,
+    "Field Safety": 5,
+    "Resource Readiness": 5,
+  });
+  const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
 
   // Modals state
   const [activeModal, setActiveModal] = useState(null); // 'volunteer' | 'donate' | 'log-hours' | 'workshop-info'
@@ -357,6 +405,70 @@ export default function SupporterDashboard() {
     }
   };
 
+  // 7. Fetch Participated Activities & Submitted Feedback
+  const loadFeedbackContext = async () => {
+    try {
+      const token = getAuthToken();
+      if (!token) return;
+      const res = await fetch(`${API_BASE}/feedback/my`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const camps = Array.isArray(data.participatedCampaigns) ? data.participatedCampaigns : [];
+        const acts = Array.isArray(data.participatedActivities) ? data.participatedActivities : [];
+        setParticipatedCampaigns(camps);
+        setParticipatedActivities(acts);
+        setSubmittedFeedback(Array.isArray(data.submittedFeedback) ? data.submittedFeedback : []);
+        if (acts.length > 0) {
+          setFeedbackTargetKey((prev) => prev || `act:${acts[0].campaign_id}:${acts[0].title}`);
+        } else if (camps.length > 0) {
+          setFeedbackTargetKey((prev) => prev || `camp:${camps[0].campaign_id}:`);
+        }
+      }
+    } catch (err) {
+      console.error("Error fetching feedback context:", err);
+    }
+  };
+
+  const handleFeedbackSubmit = async (e) => {
+    e.preventDefault();
+    if (!feedbackTargetKey || !feedbackComment.trim()) {
+      showToast("Select a participated activity and enter your feedback.");
+      return;
+    }
+    const parts = feedbackTargetKey.split(":");
+    const campaignId = Number(parts[1]);
+    const activityTitle = parts.slice(2).join(":") || "";
+
+    setIsSubmittingFeedback(true);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${API_BASE}/feedback`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          campaignId,
+          activityTitle,
+          comment: feedbackComment.trim(),
+          dimensions: feedbackDims,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to submit feedback.");
+      setSubmittedFeedback((prev) => [data, ...prev]);
+      setFeedbackComment("");
+      showToast("Activity feedback submitted!");
+    } catch (err) {
+      showToast(err.message || "Failed to submit feedback.");
+    } finally {
+      setIsSubmittingFeedback(false);
+    }
+  };
+
   useEffect(() => {
     loadDashboardData();
     loadCampaigns();
@@ -364,6 +476,7 @@ export default function SupporterDashboard() {
     loadNgos();
     loadVolunteering();
     loadDonations();
+    loadFeedbackContext();
   }, []);
 
   // Handle Volunteer Application Submit (Enforcing Supporting Document Upload)
@@ -543,12 +656,49 @@ export default function SupporterDashboard() {
     );
   });
 
+  const isApprovedVolStatus = (s) =>
+    ["active", "accepted", "approved", "completed"].includes((s || "").toLowerCase());
+  const isDeclinedVolStatus = (s) =>
+    ["rejected", "declined"].includes((s || "").toLowerCase());
+  const formatVolStatusLabel = (s, detailed = false) => {
+    const low = (s || "").toLowerCase();
+    if (low === "completed") return "Completed";
+    if (isApprovedVolStatus(low)) return detailed ? "Approved & Assigned" : "Approved";
+    if (isDeclinedVolStatus(low)) return "Declined";
+    return "Pending Review";
+  };
+
+  const applicationStatusByCampaignId = volunteeringList.reduce((acc, v) => {
+    const cid = Number(v.campaign_id);
+    if (!Number.isFinite(cid)) return acc;
+    const normalized = isApprovedVolStatus(v.status)
+      ? "active"
+      : isDeclinedVolStatus(v.status)
+        ? "rejected"
+        : "pending";
+    if (!acc[cid] || normalized === "active") {
+      acc[cid] = normalized;
+    }
+    return acc;
+  }, {});
+
+  const feedbackOptions =
+    participatedActivities.length > 0
+      ? participatedActivities.map((a) => ({
+          key: `act:${a.campaign_id}:${a.title}`,
+          label: `${a.title} — ${a.campaign_name}${a.date ? ` (${new Date(a.date).toLocaleDateString()})` : ""}`,
+        }))
+      : participatedCampaigns.map((c) => ({
+          key: `camp:${c.campaign_id}:`,
+          label: `${c.campaign_name} (${c.role || "Field Volunteer"})`,
+        }));
+
   const urgentCampaignsCount = campaigns.filter((c) => Boolean(c.is_urgent || c.isUrgent)).length;
   const pendingApplicationsCount = volunteeringList.filter(
     (v) => (v.status || "").toLowerCase() === "pending" || v.status === "APPLIED"
   ).length;
-  const approvedApplicationsCount = volunteeringList.filter(
-    (v) => (v.status || "").toLowerCase() === "active" || v.status === "ACCEPTED"
+  const approvedApplicationsCount = volunteeringList.filter((v) =>
+    isApprovedVolStatus(v.status)
   ).length;
   const readinessPct =
     40 + (supporter.resumePath ? 35 : 0) + (volunteeringList.length > 0 ? 25 : 0);
@@ -873,8 +1023,8 @@ export default function SupporterDashboard() {
                       ) : (
                         <div className="flex flex-col gap-4">
                           {upcomingActivities.map((activity) => {
-                            const isApproved = activity.status === "active" || activity.status === "ACCEPTED";
-                            const isDeclined = activity.status === "rejected";
+                            const isApproved = isApprovedVolStatus(activity.status);
+                            const isDeclined = isDeclinedVolStatus(activity.status);
                             return (
                               <article
                                 key={activity.id}
@@ -909,7 +1059,7 @@ export default function SupporterDashboard() {
                                           : "bg-[#FEF3C7] text-[#92400E]"
                                     }`}
                                   >
-                                    {isApproved ? "Approved" : isDeclined ? "Declined" : "Pending Review"}
+                                    {formatVolStatusLabel(activity.status)}
                                   </span>
                                 </div>
 
@@ -1116,8 +1266,14 @@ export default function SupporterDashboard() {
           {activeTab === "discover" && (
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
+                <div className="flex items-center gap-3 flex-wrap">
                   <h1 className="font-display text-2xl font-bold text-ink">Discover Campaigns</h1>
+                  {(supporter.city || supporter.state) && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-hairline text-[11.5px] font-medium text-ink-soft">
+                      <MapPin size={12} className="text-[#14532D]" />
+                      Nearest to {[supporter.city, supporter.state].filter(Boolean).join(", ")}
+                    </span>
+                  )}
                 </div>
                 <div className="relative">
                   <Search size={16} className="absolute left-3 top-3 text-ink-soft" />
@@ -1144,6 +1300,7 @@ export default function SupporterDashboard() {
                       key={camp.id}
                       camp={camp}
                       serverBase={SERVER_BASE}
+                      applicationStatus={applicationStatusByCampaignId[Number(camp.rawId || camp.id)] || null}
                       onApplyVolunteer={(c) => {
                         setSelectedCampaign(c);
                         setVolunteerDocFile(null);
@@ -1317,14 +1474,14 @@ export default function SupporterDashboard() {
                           </h3>
                           <span
                             className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
-                              vol.status === "active" || vol.status === "ACCEPTED"
+                              isApprovedVolStatus(vol.status)
                                 ? "bg-emerald-100 text-emerald-800"
-                                : vol.status === "rejected"
+                                : isDeclinedVolStatus(vol.status)
                                 ? "bg-red-100 text-red-800"
                                 : "bg-amber-100 text-amber-800"
                             }`}
                           >
-                            {vol.status === "active" ? "Approved" : vol.status === "rejected" ? "Declined" : "Pending Review"}
+                            {formatVolStatusLabel(vol.status)}
                           </span>
                         </div>
                         <p className="text-sm text-ink-soft">
@@ -1347,13 +1504,13 @@ export default function SupporterDashboard() {
 
                       <div className="flex items-center gap-3">
                         <span className={`px-2.5 py-1 text-xs font-semibold rounded-full ${
-                          vol.status === 'active' 
+                          isApprovedVolStatus(vol.status)
                             ? 'bg-emerald-100 text-emerald-800' 
-                            : vol.status === 'rejected' 
+                            : isDeclinedVolStatus(vol.status)
                             ? 'bg-red-100 text-red-800' 
                             : 'bg-amber-100 text-amber-800'
                         }`}>
-                          {vol.status === 'active' ? 'Approved & Assigned' : vol.status === 'rejected' ? 'Declined' : 'Pending Review'}
+                          {formatVolStatusLabel(vol.status, true)}
                         </span>
                       </div>
                     </div>
@@ -1370,7 +1527,7 @@ export default function SupporterDashboard() {
                 <h1 className="font-display text-2xl font-bold text-ink">Active Commitments</h1>
               </div>
 
-              {volunteeringList.filter(v => v.status === 'active').length === 0 ? (
+              {volunteeringList.filter(v => isApprovedVolStatus(v.status)).length === 0 ? (
                 <div className="p-12 text-center border border-dashed border-hairline rounded-xl bg-white/40">
                   <p className="text-ink font-medium">No approved commitments yet</p>
                   <p className="text-sm text-ink-soft mt-1">
@@ -1379,7 +1536,7 @@ export default function SupporterDashboard() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {volunteeringList.filter(v => v.status === 'active').map((act) => (
+                  {volunteeringList.filter(v => isApprovedVolStatus(v.status)).map((act) => (
                     <div
                       key={act.id}
                       className="p-6 bg-white border border-hairline rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs"
@@ -1553,27 +1710,143 @@ export default function SupporterDashboard() {
             </div>
           )}
 
-          {/* 7. FEEDBACK TAB */}
+          {/* 7. FEEDBACK TAB (Strictly Scoped to Participated Activities) */}
           {activeTab === "feedback" && (
             <div className="space-y-6">
               <div>
                 <h1 className="font-display text-2xl font-bold text-ink">Feedback</h1>
               </div>
 
-              <div className="p-6 bg-white border border-hairline rounded-xl shadow-xs space-y-4">
-                <h3 className="font-display text-lg font-semibold text-ink">Submit Community Feedback</h3>
-                <textarea
-                  rows={4}
-                  placeholder="Describe your experience on ground or provide recommendations to the team..."
-                  className="w-full p-3 text-sm border border-hairline rounded-lg focus:outline-emerald-600 bg-gray-50/50"
-                />
-                <button
-                  onClick={() => showToast("Feedback submitted to the coordination team!")}
-                  className="px-4 py-2 text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
-                >
-                  Send Feedback
-                </button>
-              </div>
+              {feedbackOptions.length === 0 ? (
+                <div className="sup-bento p-8 text-center space-y-2">
+                  <p className="text-ink font-semibold text-sm">No participated activities eligible for feedback yet</p>
+                  <p className="text-xs text-ink-soft max-w-md mx-auto">
+                    Feedback is verified per activity and unlocks once an NGO approves your volunteer participation in a campaign.
+                  </p>
+                  <div className="pt-2 flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("applications")}
+                      className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-[#F5F4EF] text-ink border border-hairline hover:bg-[#ECECE5] cursor-pointer"
+                    >
+                      View Applications
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("discover")}
+                      className="px-3.5 py-2 text-xs font-semibold rounded-xl bg-[#14532D] text-white hover:bg-[#0F3D21] cursor-pointer"
+                    >
+                      Discover Campaigns
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={handleFeedbackSubmit} className="sup-bento p-6 space-y-4">
+                  <h3 className="font-display text-base font-semibold text-ink">
+                    Submit Participated Activity Feedback
+                  </h3>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-ink-soft uppercase mb-1.5">
+                      Participated Activity / Campaign
+                    </label>
+                    <select
+                      required
+                      value={feedbackTargetKey}
+                      onChange={(e) => setFeedbackTargetKey(e.target.value)}
+                      className="w-full p-2.5 text-sm border border-hairline rounded-xl bg-[#FAF9F5] text-ink font-medium focus:outline-emerald-700"
+                    >
+                      {feedbackOptions.map((opt) => (
+                        <option key={opt.key} value={opt.key}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {Object.keys(feedbackDims).map((dim) => (
+                      <div key={dim} className="p-3 rounded-xl bg-[#FAF9F5] border border-hairline">
+                        <div className="text-xs font-semibold text-ink mb-2">{dim}</div>
+                        <div className="flex gap-1.5">
+                          {[1, 2, 3, 4, 5].map((score) => (
+                            <button
+                              key={score}
+                              type="button"
+                              onClick={() => setFeedbackDims((prev) => ({ ...prev, [dim]: score }))}
+                              className={`flex-1 py-1 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
+                                feedbackDims[dim] === score
+                                  ? "bg-[#14532D] text-white border-[#14532D]"
+                                  : "bg-white text-ink-soft border-hairline hover:bg-[#ECECE5]"
+                              }`}
+                            >
+                              {score}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-ink-soft uppercase mb-1.5">
+                      Field Observation &amp; Notes
+                    </label>
+                    <textarea
+                      required
+                      rows={4}
+                      value={feedbackComment}
+                      onChange={(e) => setFeedbackComment(e.target.value)}
+                      placeholder="Share specific observations on coordination, safety, or resource readiness for this activity..."
+                      className="w-full p-3 text-sm border border-hairline rounded-xl focus:outline-emerald-700 bg-[#FAF9F5]"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isSubmittingFeedback}
+                    className="px-4 py-2 text-sm font-semibold rounded-xl bg-[#14532D] text-white hover:bg-[#0F3D21] disabled:opacity-50 cursor-pointer"
+                  >
+                    {isSubmittingFeedback ? "Submitting..." : "Submit Activity Feedback"}
+                  </button>
+                </form>
+              )}
+
+              {submittedFeedback.length > 0 && (
+                <div className="sup-bento p-5 space-y-3">
+                  <h3 className="font-display text-base font-semibold text-ink">
+                    Your Submitted Feedback ({submittedFeedback.length})
+                  </h3>
+                  <div className="divide-y divide-hairline">
+                    {submittedFeedback.map((fb) => (
+                      <div key={fb.id} className="py-3 first:pt-0 last:pb-0 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="text-sm font-semibold text-ink">
+                            {fb.campaign_name || "Campaign"}{" "}
+                            <span className="text-xs font-normal text-ink-faint">· {fb.source}</span>
+                          </div>
+                          <span className="text-xs text-ink-faint">
+                            {fb.date ? new Date(fb.date).toLocaleDateString() : "Recent"}
+                          </span>
+                        </div>
+                        <p className="text-sm text-ink-soft">{fb.comment}</p>
+                        {fb.dimensions && typeof fb.dimensions === "object" && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {Object.entries(fb.dimensions).map(([k, v]) => (
+                              <span
+                                key={k}
+                                className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[#F5F4EF] border border-hairline text-ink-soft"
+                              >
+                                {k}: {v}/5
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -2160,23 +2433,62 @@ export default function SupporterDashboard() {
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-hairline">
-              <button
-                type="button"
-                onClick={() => {
-                  setVolunteerDocFile(null);
-                  setActiveModal("volunteer");
-                }}
-                className="flex-1 py-2 text-sm font-semibold rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 transition-colors text-center"
-              >
-                Apply to Volunteer
-              </button>
+              {(() => {
+                const modalAppStatus =
+                  applicationStatusByCampaignId[Number(selectedCampaign.rawId || selectedCampaign.id)] || null;
+                if (modalAppStatus === "pending") {
+                  return (
+                    <button
+                      type="button"
+                      disabled
+                      className="flex-1 py-2 text-sm font-semibold rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-center cursor-not-allowed inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Clock size={15} /> Awaiting Approval
+                    </button>
+                  );
+                }
+                if (modalAppStatus === "active") {
+                  return (
+                    <button
+                      type="button"
+                      disabled
+                      className="flex-1 py-2 text-sm font-semibold rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-center cursor-not-allowed inline-flex items-center justify-center gap-1.5"
+                    >
+                      <CheckCircle2 size={15} /> Approved
+                    </button>
+                  );
+                }
+                if (modalAppStatus === "rejected") {
+                  return (
+                    <button
+                      type="button"
+                      disabled
+                      className="flex-1 py-2 text-sm font-semibold rounded-lg bg-slate-100 text-slate-500 border border-slate-200 text-center cursor-not-allowed"
+                    >
+                      Declined
+                    </button>
+                  );
+                }
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVolunteerDocFile(null);
+                      setActiveModal("volunteer");
+                    }}
+                    className="flex-1 py-2 text-sm font-semibold rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 transition-colors text-center cursor-pointer"
+                  >
+                    Apply to Volunteer
+                  </button>
+                );
+              })()}
               <button
                 type="button"
                 onClick={() => {
                   setSelectedNgo(null);
                   setActiveModal("donate");
                 }}
-                className="flex-1 py-2 text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors text-center shadow-xs"
+                className="flex-1 py-2 text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors text-center shadow-xs cursor-pointer"
               >
                 Donate Now
               </button>

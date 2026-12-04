@@ -1,5 +1,123 @@
 const pool = require('../config/db');
 
+// Approximate geographic coordinates (lat, lng) for Indian cities, districts, and states
+const INDIA_COORDS = {
+  // Cities & districts
+  'new delhi': [28.6139, 77.2090],
+  delhi: [28.6139, 77.2090],
+  noida: [28.5355, 77.3910],
+  gurugram: [28.4595, 77.0266],
+  chandigarh: [30.7333, 76.7794],
+  patiala: [30.3398, 76.3869],
+  amritsar: [31.6340, 74.8723],
+  ludhiana: [30.9010, 75.8573],
+  dehradun: [30.3165, 78.0322],
+  chamoli: [30.4027, 79.3210],
+  shimla: [31.1048, 77.1734],
+  lucknow: [26.8467, 80.9462],
+  jaipur: [26.9124, 75.7873],
+  patna: [25.5941, 85.1376],
+  guwahati: [26.1445, 91.7362],
+  golaghat: [26.5239, 93.9623],
+  kolkata: [22.5726, 88.3639],
+  'south 24 parganas': [22.1352, 88.4016],
+  bhubaneswar: [20.2961, 85.8245],
+  puri: [19.8135, 85.8312],
+  ahmedabad: [23.0225, 72.5714],
+  bhuj: [23.2420, 69.6669],
+  surat: [21.1702, 72.8311],
+  mumbai: [19.0760, 72.8777],
+  pune: [18.5204, 73.8567],
+  ratnagiri: [16.9902, 73.3120],
+  nagpur: [21.1458, 79.0882],
+  hyderabad: [17.3850, 78.4867],
+  bengaluru: [12.9716, 77.5946],
+  bangalore: [12.9716, 77.5946],
+  kodagu: [12.3375, 75.8069],
+  chennai: [13.0827, 80.2707],
+  puducherry: [11.9416, 79.8083],
+  kochi: [9.9312, 76.2673],
+  wayanad: [11.6854, 76.1320],
+  thiruvananthapuram: [8.5241, 76.9366],
+  bhopal: [23.2599, 77.4126],
+  indore: [22.7196, 75.8577],
+  ranchi: [23.3441, 85.3096],
+  raipur: [21.2514, 81.6296],
+  srinagar: [34.0837, 74.7973],
+  // States & abbreviations
+  punjab: [31.1471, 75.3412],
+  haryana: [29.0588, 76.0856],
+  'himachal pradesh': [31.1048, 77.1734],
+  uttarakhand: [30.0668, 79.0193],
+  'uttar pradesh': [26.8467, 80.9462],
+  rajasthan: [27.0238, 74.2179],
+  bihar: [25.0961, 85.3131],
+  assam: [26.2006, 92.9376],
+  'west bengal': [22.9868, 87.8550],
+  wb: [22.9868, 87.8550],
+  odisha: [20.9517, 85.0985],
+  gujarat: [22.2587, 71.1924],
+  maharashtra: [19.7515, 75.7139],
+  telangana: [18.1124, 79.0193],
+  'andhra pradesh': [15.9129, 79.7400],
+  karnataka: [15.3173, 75.7139],
+  'tamil nadu': [11.1271, 78.6569],
+  kerala: [10.8505, 76.2711],
+  'madhya pradesh': [22.9734, 78.6569],
+  jharkhand: [23.6102, 85.2799],
+  chhattisgarh: [21.2787, 81.8661],
+  goa: [15.2993, 74.1240],
+};
+
+function resolveCoords(...texts) {
+  for (const raw of texts) {
+    if (!raw) continue;
+    const lower = String(raw).toLowerCase().trim();
+    if (INDIA_COORDS[lower]) return INDIA_COORDS[lower];
+    // Split comma-separated tokens (e.g. "South 24 Parganas, WB") to match city/district first
+    const parts = lower.split(',').map((p) => p.trim()).filter(Boolean);
+    for (const part of parts) {
+      if (INDIA_COORDS[part]) return INDIA_COORDS[part];
+    }
+    // Substring match against known keys (longest key first to avoid partial clashes)
+    const keys = Object.keys(INDIA_COORDS).sort((a, b) => b.length - a.length);
+    for (const k of keys) {
+      if (k.length >= 4 && lower.includes(k)) return INDIA_COORDS[k];
+    }
+  }
+  return null;
+}
+
+function haversineKm(a, b) {
+  if (!a || !b) return null;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(b[0] - a[0]);
+  const dLng = toRad(b[1] - a[1]);
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const h = sinLat * sinLat + Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * sinLng * sinLng;
+  return Math.round(2 * R * Math.asin(Math.sqrt(h)));
+}
+
+function attachAndSortByProximity(items, userCoords) {
+  if (!userCoords) return items;
+  return items
+    .map((item) => {
+      const targetCoords = resolveCoords(item.region, item.city, item.hq);
+      const distance_km = haversineKm(userCoords, targetCoords);
+      return { ...item, distance_km };
+    })
+    .sort((a, b) => {
+      const da = typeof a.distance_km === 'number' ? a.distance_km : Number.POSITIVE_INFINITY;
+      const db = typeof b.distance_km === 'number' ? b.distance_km : Number.POSITIVE_INFINITY;
+      if (da !== db) return da - db;
+      const ua = a.isUrgent ? 1 : 0;
+      const ub = b.isUrgent ? 1 : 0;
+      return ub - ua;
+    });
+}
+
 // 1. Get logged-in Supporter's Profile
 exports.getSupporterProfile = async (req, res) => {
   try {
@@ -122,25 +240,30 @@ exports.getSupporterDashboardSummary = async (req, res) => {
        ORDER BY w.created_at DESC`
     );
 
-    const formattedCampaigns = activeCampRes.rows.map(c => ({
-      id: `camp-${c.id}`,
-      rawId: c.id,
-      type: 'campaign',
-      title: c.name,
-      name: c.name,
-      disaster: c.disaster,
-      region: c.region,
-      objective: c.objective,
-      target_households: c.target_households,
-      cover_image_path: c.cover_image_path,
-      isUrgent: Boolean(c.is_urgent),
-      status: c.status,
-      org_name: c.org_name,
-      orgName: c.org_name,
-      short_name: c.short_name,
-      hq: c.hq,
-      createdAt: c.created_at
-    }));
+    const supporterCoords = resolveCoords(supporter.city, supporter.state);
+
+    const formattedCampaigns = attachAndSortByProximity(
+      activeCampRes.rows.map(c => ({
+        id: `camp-${c.id}`,
+        rawId: c.id,
+        type: 'campaign',
+        title: c.name,
+        name: c.name,
+        disaster: c.disaster,
+        region: c.region,
+        objective: c.objective,
+        target_households: c.target_households,
+        cover_image_path: c.cover_image_path,
+        isUrgent: Boolean(c.is_urgent),
+        status: c.status,
+        org_name: c.org_name,
+        orgName: c.org_name,
+        short_name: c.short_name,
+        hq: c.hq,
+        createdAt: c.created_at
+      })),
+      supporterCoords
+    );
 
     const formattedWorkshops = workshopRes.rows.map(w => ({
       id: `ws-${w.id}`,
@@ -166,12 +289,12 @@ exports.getSupporterDashboardSummary = async (req, res) => {
       createdAt: w.created_at
     }));
 
-    // Unified Recent Activities: Urgent campaigns first, then remaining campaigns & workshops
+    // Unified Recent Activities: Nearest urgent campaigns first, then nearest active campaigns & workshops
     const urgentCampaigns = formattedCampaigns.filter(c => c.isUrgent);
     const nonUrgentItems = [
       ...formattedCampaigns.filter(c => !c.isUrgent),
       ...formattedWorkshops
-    ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    ];
 
     const recentActivities = [...urgentCampaigns, ...nonUrgentItems];
 
@@ -180,7 +303,7 @@ exports.getSupporterDashboardSummary = async (req, res) => {
 
     // Calculate REAL aggregated stats (no hardcoded fake values)
     const totalHoursLogged = volunteerRecords.reduce((sum, v) => sum + (Number(v.hours_logged) || 0), 0);
-    const activeCommitments = volunteerRecords.filter(v => v.status === 'active' || v.status === 'ACCEPTED').length;
+    const activeCommitments = volunteerRecords.filter(v => ['active', 'accepted', 'approved', 'completed'].includes((v.status || '').toLowerCase())).length;
     const totalDonated = donations.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
 
     // Real upcoming / active activities (only for this user's accepted or pending applications)
@@ -199,7 +322,15 @@ exports.getSupporterDashboardSummary = async (req, res) => {
       ...volunteerRecords.map(v => ({
         id: `vol-${v.id}`,
         type: 'volunteer',
-        text: `Application for "${v.campaign_name || 'Campaign'}" is ${v.status === 'active' ? 'Approved' : v.status === 'rejected' ? 'Declined' : 'Pending Review'}.`,
+        text: `Application for "${v.campaign_name || 'Campaign'}" is ${
+          (v.status || '').toLowerCase() === 'completed'
+            ? 'Completed'
+            : ['active', 'accepted', 'approved'].includes((v.status || '').toLowerCase())
+              ? 'Approved'
+              : ['rejected', 'declined'].includes((v.status || '').toLowerCase())
+                ? 'Declined'
+                : 'Pending Review'
+        }.`,
         time: v.applied_on ? new Date(v.applied_on).toLocaleDateString() : 'Recently'
       })),
       ...donations.map(d => ({
@@ -243,9 +374,20 @@ exports.getSupporterDashboardSummary = async (req, res) => {
   }
 };
 
-// 4. Discover Campaigns (Public / Supporter View)
+// 4. Discover Campaigns (Sorted by proximity to logged-in supporter's registered location)
 exports.getDiscoverCampaigns = async (req, res) => {
   try {
+    let supporterCoords = null;
+    if (req.user?.id && req.user?.email) {
+      const sRes = await pool.query(
+        'SELECT city, state FROM supporters WHERE id = $1 AND email = $2',
+        [req.user.id, req.user.email]
+      );
+      if (sRes.rows.length > 0) {
+        supporterCoords = resolveCoords(sRes.rows[0].city, sRes.rows[0].state);
+      }
+    }
+
     const query = `
       SELECT 
         c.id, c.name, c.disaster, c.region, c.status, c.objective,
@@ -258,7 +400,8 @@ exports.getDiscoverCampaigns = async (req, res) => {
       ORDER BY c.is_urgent DESC, c.created_at DESC;
     `;
     const result = await pool.query(query);
-    res.json(result.rows);
+    const sorted = attachAndSortByProximity(result.rows, supporterCoords);
+    res.json(sorted);
   } catch (err) {
     console.error('Error fetching discover campaigns:', err.message);
     res.status(500).json({ error: 'Server error loading campaigns.' });

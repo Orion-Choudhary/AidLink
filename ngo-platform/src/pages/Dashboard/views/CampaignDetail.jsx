@@ -549,7 +549,24 @@ export default function CampaignDetail({
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
                           <StatusBadge status={e.status} />
                           {e.ai_audit ? (
-                            <span className="badge" style={{ fontSize: '10.5px', background: e.ai_audit.statusLabel === 'AI Verified Match' ? '#ecfdf5' : '#fef3c7', color: e.ai_audit.statusLabel === 'AI Verified Match' ? '#065f46' : '#92400e' }}>
+                            <span
+                              className="badge"
+                              style={{
+                                fontSize: '10.5px',
+                                background:
+                                  e.ai_audit.statusLabel === 'AI Verified Match'
+                                    ? '#ecfdf5'
+                                    : e.ai_audit.statusLabel === 'Flagged Mismatch'
+                                      ? '#fef2f2'
+                                      : '#fef3c7',
+                                color:
+                                  e.ai_audit.statusLabel === 'AI Verified Match'
+                                    ? '#065f46'
+                                    : e.ai_audit.statusLabel === 'Flagged Mismatch'
+                                      ? '#b91c1c'
+                                      : '#92400e',
+                              }}
+                            >
                               {e.ai_audit.statusLabel} ({e.ai_audit.auditScore}%)
                             </span>
                           ) : (

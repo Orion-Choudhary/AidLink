@@ -15,6 +15,7 @@ const STATUS_MAP = {
   in_progress: ["info", "In progress"],
   scheduled: ["neutral", "Scheduled"],
   verified: ["success", "Verified"],
+  flagged: ["danger", "Flagged"],
   missing_evidence: ["warn", "Missing evidence"],
   declared: ["neutral", "Declared"],
   published: ["success", "Published"],

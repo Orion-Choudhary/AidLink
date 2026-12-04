@@ -82,9 +82,16 @@ exports.auditExpenseReceipt = async (req, res) => {
       campaignName: expense.campaign_name,
     });
 
+    const nextStatus =
+      audit.statusLabel === 'AI Verified Match'
+        ? 'verified'
+        : audit.statusLabel === 'Flagged Mismatch'
+          ? 'flagged'
+          : 'declared';
+
     await pool.query(
-      `UPDATE expenses SET ai_audit = $1, status = CASE WHEN $2 THEN 'verified' ELSE status END WHERE id = $3`,
-      [JSON.stringify(audit), audit.statusLabel === 'AI Verified Match', expenseId]
+      `UPDATE expenses SET ai_audit = $1, status = $2 WHERE id = $3`,
+      [JSON.stringify(audit), nextStatus, expenseId]
     );
 
     await pool.query(
